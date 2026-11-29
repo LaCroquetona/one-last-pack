@@ -26,8 +26,12 @@ return {
     encargos = { directos = 2, toast = "¡NUEVA APP EN EL MÓVIL: ENCARGOS!", apps = { "encargos" } },
     -- al tener este dinero a la vez (centimos)
     mejoras = { toast = "¡NUEVA APP EN EL MÓVIL: MEJORAS!", apps = { "mejoras" }, dinero = 2500 },
-    -- con los seguidores de datos/directo.lua > venta.desbloqueo
-    venta = { corto = "¡NUEVO DIRECTO: VENTA DE SOBRES!", texto = "¡YA TIENES SEGUIDORES PARA VENDER! NUEVO DIRECTO: VENTA DE SOBRES. ELÍGELO ANTES DE EMPEZAR EL DIRECTO.",
+    -- con estos seguidores y sin la mejora VENTA EN DIRECTO: que la compre
+    ventaAviso = { seguidores = 50, corto = "¡50 SEGUIDORES! COMPRA VENTA EN DIRECTO EN MEJORAS",
+                   texto = "¡YA TIENES 50 SEGUIDORES! EN EL MÓVIL, APP MEJORAS, COMPRA VENTA EN DIRECTO Y VÉNDELES SOBRES. ES BARATA Y DA MUCHO DINERO.",
+                   apunta = "ir_movil", pose = "pulgar" },
+    -- al comprar la mejora VENTA EN DIRECTO
+    venta = { corto = "¡NUEVO DIRECTO: VENTA DE SOBRES!", texto = "¡YA PUEDES VENDER EN DIRECTO! NUEVO DIRECTO: VENTA DE SOBRES. ELÍGELO ANTES DE EMPEZAR EL DIRECTO.",
               apunta = "dir_tipo_venta", inmediato = true, pose = "pulgar" },
     -- cuando se anuncia el S2
     noticias = { toast = "SE ACERCA UN SET NUEVO. ¡NUEVAS APPS: NOTICIAS Y CALENDARIO!", apps = { "noticias", "calendario" } },
@@ -55,5 +59,5 @@ return {
     esperaTutorial = 6,
 
     -- orden en que se miran
-    orden = { "fundas", "tops", "mercado", "sinDinero", "mercadoSobres", "tienda", "encargos", "mejoras", "venta", "dia", "noticias", "cajas" },
+    orden = { "fundas", "tops", "mercado", "sinDinero", "mercadoSobres", "tienda", "encargos", "mejoras", "ventaAviso", "venta", "dia", "noticias", "cajas" },
 }

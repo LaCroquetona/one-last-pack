@@ -96,6 +96,7 @@ function partida.nueva()
     -- canal de directos: nombre, idioma del chat ("es" o "en") y lo que se ha conseguido
     partida.canal = { nombre = "MI_CANAL", idioma = "es", seguidores = 0, directos = 0, propinas = 0, record = 0 }
     partida.mejoras = {}
+    partida.arbol = 1
     partida.cajas, partida.cajas1 = {}, {}
     -- productos sellados (blister, tin, ETB): "etb:set1" = cuantos; prods1 los de 1ª ed
     partida.prods, partida.prods1 = {}, {}
@@ -1537,6 +1538,14 @@ end
 local mejoraPorId = {}
 for _, m in ipairs(datosMejoras) do mejoraPorId[m.id] = m end
 
+-- lo que falta para poder comprar una mejora del arbol: nil si se puede;
+-- si no, "post" o la mejora que hace falta antes (la de su camino o la de otra rama)
+function partida.faltaMejora(m)
+    if m.post then return "post" end
+    if m.padre and partida.nivelMejora(m.padre) < 1 then return mejoraPorId[m.padre] end
+    if m.pide and partida.nivelMejora(m.pide) < 1 then return mejoraPorId[m.pide] end
+end
+
 -- lo que da ahora una mejora (o lo que hay sin ella)
 function partida.efecto(id)
     local m = mejoraPorId[id]
@@ -1558,7 +1567,7 @@ function partida.velocidad()
 end
 
 function partida.maxAnuncios()
-    return datosMercado.anuncios.maximo + partida.efecto("anuncios")
+    return datosMercado.anuncios.maximo
 end
 
 function partida.aplicarSuerte()
@@ -1566,16 +1575,30 @@ function partida.aplicarSuerte()
     mercado.rebajaComision = partida.efecto("comision")
     mercado.rebajaTienda = partida.efecto("mayorista")
     mercado.extraStock = partida.efecto("proveedor")
+    generador.suerte.piedad = partida.efecto("piedad")
+    -- productos de la tienda: blister (2 al dia y +1 por nivel), tin y cajas con su mejora
+    mercado.porDiaMejora = { blister = partida.efecto("blister"), tin = partida.efecto("tin"), caja = partida.efecto("distribuidor") }
+end
+
+-- techo de las ofertas del movil: sube con BUENA REPUTACION hasta techoMax
+function partida.techoOferta()
+    local d = datosMercado.anuncios
+    local m = mejoraPorId.regateo
+    return d.rango[2] + (d.techoMax - d.rango[2]) * partida.nivelMejora("regateo") / #m.valores
 end
 
 function partida.comprarMejora(m)
     local coste = partida.costeMejora(m)
-    if not coste or partida.dinero < coste then return false end
+    if not coste or partida.dinero < coste or partida.faltaMejora(m) then return false end
     partida.dinero = partida.dinero - coste
+    local pid = ({ blister = "blister", tin = "tin", distribuidor = "caja" })[m.id]
+    local antes = pid and mercado.porDia(productos[pid])
     partida.mejoras[m.id] = partida.nivelMejora(m.id) + 1
     -- la velocidad nueva se pone sola (en la mesa se puede bajar)
     if m.id == "velocidad" then partida.opciones.velocidad = partida.efecto("velocidad") end
     partida.aplicarSuerte()
+    -- lo que trae de mas un producto llega ya hoy
+    if pid then mercado.subirCupo(productos[pid], mercado.porDia(productos[pid]) - antes) end
     tocar()
     return coste
 end
@@ -1916,7 +1939,7 @@ local function nuevaOferta(a)
     local nombre = libres[love.math.random(#libres)]
     a.vistos[nombre] = true
     -- casi todas cerca del valor; las muy altas salen poco (curva)
-    local f = d.rango[1] + love.math.random() ^ partida.efecto("regateo") * (d.rango[2] - d.rango[1])
+    local f = d.rango[1] + love.math.random() ^ partida.efecto("regateo") * (partida.techoOferta() - d.rango[1])
     table.insert(a.ofertas, {
         nombre = nombre,
         precio = math.max(1, math.floor(valorAnuncio(a) * f + 0.5)),
@@ -2110,7 +2133,7 @@ end
 
 local CAMPOS = { "dinero", "abiertos", "inv", "uid", "guardados", "guardados1", "anuncios",
     "orden", "mesa", "seguidas", "opciones", "fundasLibres", "cartera", "premios", "canal", "mejoras", "encargos", "ofertasEncargo", "cajas", "cajas1", "prods", "prods1", "sueltos", "huecosArmario", "cajaAbierta", "topsLibres", "apartados", "vendidos", "logros", "tutorial", "desbloqueos", "sequia", "tiradas", "pistas", "guia", "buscadas", "red", "fundasDiseno", "topsDiseno", "fundario", "cajitas", "temporada", "temporadas", "carpetas", "sigCarpeta",
-    "promoSobres", "placas", "preventaDia", "colabCompradas", "promoMesa", "correo" }
+    "promoSobres", "placas", "preventaDia", "colabCompradas", "promoMesa", "correo", "arbol" }
 
 -- la partida como se guarda (tambien para los reportes de bugs)
 function partida.texto()
@@ -2286,6 +2309,21 @@ function partida.cargar()
             partida.mejoras[id] = m and math.min(n * 2, #m.valores) or nil
         end
         partida.mejoras.autofundas = 2
+    end
+    -- partidas de antes del arbol (v0.11.1 o antes): las mejoras vuelven a
+    -- cero y se devuelve todo lo gastado en ellas (con sus precios de entonces)
+    if datos.arbol == nil then
+        local ANTES = { segunda = { 400, 1.55 }, extra = { 350, 1.55 }, godpack = { 450, 1.55 }, comision = { 300, 1.5 },
+            anuncios = { 400, 1.5 }, regateo = { 300, 1.5 }, camara = { 500, 1.55 }, micro = { 300, 1.5 }, aro = { 300, 1.5 },
+            rechazar = { 1500, 1 }, perfil = { 600, 1.55 }, mayorista = { 800, 1.6 }, proveedor = { 500, 1.6 },
+            autofundas = { 800, 3 }, velocidad = { 400, 1.6 } }
+        for id, n in pairs(partida.mejoras) do
+            local c = ANTES[id]
+            for k = 0, (c and n or 0) - 1 do partida.dinero = partida.dinero + math.floor(c[1] * c[2] ^ k / 10 + 0.5) * 10 end
+        end
+        partida.mejoras = {}
+        partida.opciones.velocidad = 1
+        partida.arbol = 1
     end
     -- partidas de antes de elegir rarezas: holo o mejor con funda, full art o mejor con top
     if partida.opciones.fundaDesde == nil then

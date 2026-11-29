@@ -10,7 +10,6 @@ local sets = require "datos.sets"
 local rarezas = require "datos.rarezas"
 local cartas = require "datos.cartas"
 local datos = require "datos.desbloqueos"
-local datosDirecto = require "datos.directo"
 
 local desbloqueos = {}
 
@@ -111,7 +110,11 @@ local CUANDO = {
     mercado = function() return (partida.abiertos >= datos.mercado.abiertos and hayRepetidas()) or sinDinero() end,
     encargos = function() return partida.canal.directos >= datos.encargos.directos end,
     mejoras = function() return partida.dinero >= datos.mejoras.dinero end,
-    venta = function() return partida.canal.seguidores >= datosDirecto.venta.desbloqueo end,
+    -- espera a que salga la app MEJORAS
+    ventaAviso = function()
+        return desbloqueos.hay("mejoras") and partida.canal.seguidores >= datos.ventaAviso.seguidores and partida.nivelMejora("venta") < 1
+    end,
+    venta = function() return partida.nivelMejora("venta") >= 1 end,
     noticias = function() return set2 and calendario.conocido(set2, mercado.dia()) end,
     cajas = function() return partida.abiertos >= datos.cajas.abiertos end,
     tienda = function() return partida.abiertos > 0 and nadaQueAbrir() and not sinDinero() and not tiendaVacia() end,
