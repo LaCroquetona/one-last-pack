@@ -22,6 +22,8 @@ if loadReal then
     function love.load(...)
         math.randomseed(SEMILLA)
         love.math.setRandomSeed(SEMILLA)
+        -- pruebas siempre en silencio (ademas de ALSOFT_DRIVERS=null en correr.sh)
+        if love.audio then love.audio.setVolume(0) end
         return loadReal(...)
     end
 end
