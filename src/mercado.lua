@@ -330,6 +330,8 @@ end
 -- mejoras MAYORISTA (rebaja) y PROVEEDOR (sobres de mas al dia); las pone
 -- partida.aplicarSuerte
 mercado.rebajaTienda, mercado.extraStock = 0, 0
+-- productos de mas al dia por las mejoras (BLISTER, TIN, DISTRIBUIDOR DE CAJAS)
+mercado.porDiaMejora = {}
 
 function mercado.enTienda(tipo)
     local hay, primera = calendario.enTienda(tipo.set, mercado.estado.dia)
@@ -374,6 +376,15 @@ function mercado.productosDe(tipo, sinCaja)
 end
 
 local function claveProd(prod, tipo) return prod.id .. ":" .. tipo.id end
+
+-- los que llegan a la tienda cada dia: los de la caja y los que piden mejora
+-- (prod.mejora) solo con ella; el resto, los suyos mas los de su mejora
+function mercado.porDia(prod)
+    local extra = mercado.porDiaMejora[prod.id] or 0
+    if prod.id == "caja" then return extra end
+    if prod.mejora then return extra * prod.porDia end
+    return prod.porDia + extra
+end
 
 -- precio en la tienda (nil si hoy no se vende)
 function mercado.precioProd(prod, tipo)
@@ -888,7 +899,7 @@ local function reponerProds(dia)
     for _, tipo in ipairs(sobres.lista) do
         local n = stockDelDia(tipo, dia)
         for _, prod in ipairs(mercado.productosDe(tipo, true)) do
-            mercado.estado.prods[claveProd(prod, tipo)] = n > 0 and prod.porDia or 0
+            mercado.estado.prods[claveProd(prod, tipo)] = n > 0 and mercado.porDia(prod) or 0
         end
     end
 end
@@ -898,9 +909,24 @@ local function reponerStock(dia)
     for _, tipo in ipairs(sobres.lista) do
         local n = stockDelDia(tipo, dia)
         mercado.estado.stock[tipo.id] = n > 0 and n + mercado.extraStock or 0
-        mercado.estado.cajas[tipo.id] = n > 0 and sobres.caja.porDia or 0
+        mercado.estado.cajas[tipo.id] = n > 0 and mercado.porDia(productos.caja) or 0
     end
     reponerProds(dia)
+end
+
+-- al comprar una mejora de producto, lo que trae de mas llega ya hoy
+function mercado.subirCupo(prod, cuantos)
+    if cuantos <= 0 then return end
+    for _, tipo in ipairs(sobres.lista) do
+        if stockDelDia(tipo, mercado.estado.dia) > 0 then
+            if prod.id == "caja" then
+                mercado.estado.cajas[tipo.id] = mercado.stockCajas(tipo) + cuantos
+            elseif not prod.sets or prod.sets[tipo.set] then
+                local k = claveProd(prod, tipo)
+                mercado.estado.prods[k] = (mercado.estado.prods[k] or 0) + cuantos
+            end
+        end
+    end
 end
 
 local function avisosCalendario(dia)
@@ -1121,7 +1147,7 @@ function mercado.cargar(estado)
     if not estado.cajas then
         estado.cajas = {}
         for _, tipo in ipairs(sobres.lista) do
-            estado.cajas[tipo.id] = stockDelDia(tipo, estado.dia) > 0 and sobres.caja.porDia or 0
+            estado.cajas[tipo.id] = stockDelDia(tipo, estado.dia) > 0 and mercado.porDia(productos.caja) or 0
         end
     end
     -- partidas de antes de los productos (v0.9.5 o antes): hoy llegan los de siempre
