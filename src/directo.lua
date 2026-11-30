@@ -391,7 +391,7 @@ end
 
 function directo.empezar()
     if d then return end
-    if tipoElegido == "venta" and partida.canal.seguidores < V.desbloqueo then tipoElegido = "apertura" end
+    if tipoElegido == "venta" and partida.nivelMejora("venta") < 1 then tipoElegido = "apertura" end
     d = { t = 0, esp = 0, pico = 0, objetivo = base(partida.canal.seguidores), ruido = 0, subidon = 1,
           quieto = 0, sobres = 0, propinas = 0, seguidores = 0, acumulado = 0, tipo = tipoElegido, sueltos = 0,
           pedidos = {}, ventas = 0, ingresos = 0, hype = 0, vendiendo = true, tarjeta = twitch.conectado() }
@@ -658,6 +658,13 @@ local function sobresDe(t)
     return n + partida.cajasDisponibles(t.id) * sobres.caja.sobres
 end
 
+local VENDER = { blister = "vender_blister", tin = "vender_tin", caja = "vender_caja" }
+
+-- compradores a la vez en la venta (MAS PEDIDOS sube el tope)
+function directo.maxPedidos()
+    return V.max + partida.efecto("pedidos")
+end
+
 local function pedidoDe(nombre)
     for _, pe in ipairs(d.pedidos) do if pe.nombre == nombre then return pe end end
 end
@@ -679,8 +686,10 @@ local function nuevoPedido(nombre, color, quiere)
         local hay = sobresDe(t)
         if hay >= 2 then poner_({ t = t, n = love.math.random(2, math.min(V.maxVarios, hay)) }, W.varios / #lista) end
     end
+    -- blister, tin y caja enteros solo con su mejora VENDER (mas a menudo con cada nivel)
     for _, x in ipairs(prods) do
-        poner_({ t = x.t, n = productos[x.pid].sobres, prod = x.pid }, W[x.pid] or 0)
+        local mas = VENDER[x.pid] and partida.efecto(VENDER[x.pid]) or 1
+        if mas > 0 then poner_({ t = x.t, n = productos[x.pid].sobres, prod = x.pid }, (W[x.pid] or 0) * mas) end
     end
     -- lo que pide el chat real, si se puede
     if quiere then
@@ -1078,7 +1087,7 @@ function directo.update(dt, enMesa)
                                      texto = azar(V.textos[partida.canal.idioma].caducada) })
             end
         end
-        if d.vendiendo and #d.pedidos < V.max and d.esp >= V.espectadoresMin then
+        if d.vendiendo and #d.pedidos < directo.maxPedidos() and d.esp >= V.espectadoresMin then
             if not d.primerPedido and d.t > V.primero then
                 -- el primero llega pronto para que no estes parado
                 d.primerPedido = true
@@ -1572,13 +1581,13 @@ local function dibujarPanel(x, y, w, h)
     fuentes.texto("TIPO DE DIRECTO", x + 6, ty, 1, p.grisclaro)
     for i, t in ipairs(datos.tipos) do
         local by = ty + 8 + (i - 1) * 13
-        local falta = t.id == "venta" and partida.canal.seguidores < V.desbloqueo
+        local falta = t.id == "venta" and partida.nivelMejora("venta") < 1
         if t.proximamente or falta then
             ui.caja(x + 6, by, w - 12, 11, p.negro)
             fuentes.texto(t.nombre, x + 10, by + 3, 1, p.gris)
             -- con el texto grande no cabe la palabra larga
-            local pronto = falta and (V.desbloqueo .. " SEG.") or "PRÓXIMAMENTE"
-            if fuentes.ancho(t.nombre) + fuentes.ancho(pronto) + 10 > w - 16 then pronto = falta and tostring(V.desbloqueo) or "PRONTO" end
+            local pronto = falta and "MEJORA" or "PRÓXIMAMENTE"
+            if fuentes.ancho(t.nombre) + fuentes.ancho(pronto) + 10 > w - 16 then pronto = falta and "" or "PRONTO" end
             fuentes.texto(pronto, x + 6, by + 3, 1, p.grisosc, "right", w - 16)
         else
             ui.boton("dir_tipo_" .. t.id, t.nombre, x + 6, by, w - 12, 11, tipoElegido == t.id and p.morado or p.grisosc)

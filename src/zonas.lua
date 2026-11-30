@@ -420,18 +420,18 @@ end
 
 local function sitioHueco(i)
     local _, _, col = geo()
-    local alto = math.floor((col.h - 10) / 3)
+    local alto = math.floor((col.h - 10) / directo.maxPedidos())
     return { x = col.x + 2, y = col.y + 10 + (i - 1) * alto, w = col.w - 4, h = alto - 2 }
 end
 
 local function huecoDe(pe)
-    for i = 1, 3 do
+    for i = 1, directo.maxPedidos() do
         if huecos[i] and huecos[i].pe == pe then return huecos[i], i end
     end
 end
 
 local function libre()
-    for i = 1, 3 do
+    for i = 1, directo.maxPedidos() do
         if not huecos[i] then return i end
     end
 end
@@ -531,7 +531,7 @@ function zonas.dibujar()
     if zonas.columna() then
         local _, _, col = geo()
         marco(col, "PEDIDOS")
-        for i = 1, 3 do dibujarHueco(i) end
+        for i = 1, directo.maxPedidos() do dibujarHueco(i) end
     end
 end
 
@@ -639,7 +639,7 @@ end
 function zonas.dibujarEncima()
     if not zonas.activas() and #vuelos == 0 then return end
     dibujarVuelos()
-    for i = 1, 3 do
+    for i = 1, directo.maxPedidos() do
         local h = huecos[i]
         if h and h.envio and h.envio > 0 then dibujarEnvio(sitioHueco(i), h) end
     end
@@ -719,7 +719,7 @@ function zonas.update(dt)
             end
         end
     end
-    for i = 1, 3 do
+    for i = 1, directo.maxPedidos() do
         local h = huecos[i]
         if h and h.envio then
             local antes = h.envio
