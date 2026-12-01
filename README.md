@@ -45,7 +45,7 @@ Lo hago en Lua con LÖVE, a 640x360 en pixel art. Funciona en PC y en Android. E
 **El mercado y el móvil**
 - Precios que se mueven por días, con memoria: rachas, noticias, burbujas, crashes, vintage de la 1ª edición, tirada limitada y torneo nacional.
 - Cada producto sellado tiene su propio precio y su gráfica.
-- El móvil del juego con sus apps: cartera, mercado (con vendedores de segunda mano y colabs), ventas, noticias, calendario, encargos, mejoras y logros.
+- El móvil del juego con sus apps: cartera, mercado (con vendedores de segunda mano y colabs), ventas, noticias, calendario, encargos, árbol de mejoras y logros.
 
 **La colección**
 - Álbum por set (1ª edición y reimpresiones), con FUERA DE SET, MASTER SET y PROMOS.
@@ -109,6 +109,9 @@ En PC se juega con ratón; en Android, igual pero tocando.
 - En la mesa, ponle nombre al canal y dale a EMPEZAR DIRECTO. La tienda y el armario no lo cortan; ir al móvil o pasar el día, sí.
 - En directo, lo que abres se queda en el tapete: lo normal en TU TACO (pasa el ratón o tócalo para verlo en abanico) y de holo para arriba en HITS (las holo en su taquito y lo mejor en fila). Sus cartas se pueden sacar al tapete y vuelven solas con el siguiente sobre. Para guardarlo, arrastra el taco entero o un hit a tu caja: se va el grupo entero.
 - En la venta, cada comprador tiene su hueco en PEDIDOS con su post-it; al completarse, su taco sale solo en un sobre acolchado.
+
+**Mejoras**
+- En la app MEJORAS del móvil: arrastra el árbol para moverlo; rueda, pellizco o - y + para acercarlo; CENTRAR lo vuelve a poner en su sitio. Toca un nodo para ver su ficha y comprar el siguiente nivel.
 
 ## Twitch
 
