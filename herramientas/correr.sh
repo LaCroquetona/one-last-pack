@@ -26,4 +26,4 @@ for id,c in pairs(d.coleccion or {}) do n=n+c; p1=p1+math.min(c,(d.primeras or {
 io.open(arg[2],"w"):write(string.format("return { n=%d, p1=%d, f=%d, anuncios=%d, dinero=%d }\n", n,p1,f,#(d.anuncios or {}),d.dinero))' "$PARTIDA" $T/esperado.lua
 fi
 if [ -n "$PARTIDA" ]; then cp "$PARTIDA" "$SAVE/partida.lua"; fi
-cd $T && OLP_PRUEBA=1 SDL_AUDIODRIVER=dummy timeout ${OLP_TIEMPO:-900} xvfb-run -a -n ${OLP_PANTALLA:-99} -s "-screen 0 2560x1440x24" love . 2>&1 | grep -v "ALSA\|pw.conf\|ALSOFT\|Could not"
+cd $T && OLP_PRUEBA=1 SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null timeout ${OLP_TIEMPO:-900} xvfb-run -a -n ${OLP_PANTALLA:-99} -s "-screen 0 2560x1440x24" love . 2>&1 | grep -v "ALSA\|pw.conf\|ALSOFT\|Could not"

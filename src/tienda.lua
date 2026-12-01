@@ -119,6 +119,7 @@ end
 
 -- productos que ya se ven en la tienda
 local function visible(prod)
+    if prod.mejora and mercado.porDia(prod) <= 0 then return false end
     return not prod.desbloqueo or desbloqueos.hay(prod.desbloqueo)
 end
 
@@ -472,7 +473,7 @@ local function fichaProd(prod)
     elseif prod.id ~= "caja" then
         table.insert(lineas, { "AL ABRIRLA, SUS SOBRES SALEN A LA ESQUINA DE LA MESA", p.grisclaro })
     end
-    table.insert(lineas, { "LLEGAN " .. (prod.porDia or sobres.caja.porDia) .. " AL DÍA MIENTRAS EL SET ESTÁ EN LA TIENDA", p.grisclaro })
+    table.insert(lineas, { "LLEGAN " .. mercado.porDia(prod) .. " AL DÍA MIENTRAS EL SET ESTÁ EN LA TIENDA", p.grisclaro })
     table.insert(lineas, { "CERRADO SUBE O BAJA COMO SUS SOBRES CERRADOS", p.grisclaro })
     table.insert(lineas, { "LO DE 1ª EDICIÓN GUARDADO SUELE SUBIR CON EL TIEMPO", p.amarillo })
     table.insert(lineas, { "TIENES " .. tengo .. (t1 > 0 and (" (" .. t1 .. " DE 1ª ED)") or ""), p.blanco })
@@ -610,7 +611,7 @@ function tienda.dibujar()
     if mix and not desbloqueos.hay("fundas") then mix = false end
     local prod = prodSel and productos[prodSel]
     if prodSel and ACCESORIOS[prodSel] and (mix ~= (prodSel ~= "fundaset") or not desbloqueos.hay("fundas")) then prodSel = nil end
-    if prod and (not mercado.salido(tipo.set) or (prod.desbloqueo and not desbloqueos.hay(prod.desbloqueo))) then prodSel, prod = nil, nil end
+    if prod and (not mercado.salido(tipo.set) or not visible(prod)) then prodSel, prod = nil, nil end
     dibujarMueble()
     if prodSel and ACCESORIOS[prodSel] then
         fichaAccesorio(prodSel)

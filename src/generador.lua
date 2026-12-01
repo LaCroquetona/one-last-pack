@@ -85,7 +85,8 @@ generador.forzar = nil
 -- segunda: probabilidad de tirar otra vez el ultimo hueco y quedarte la mejor;
 -- extra: probabilidad de una carta mas (con las probabilidades del comodin);
 -- godpack: multiplica la probabilidad de god pack
-generador.suerte = { segunda = 0, extra = 0, godpack = 1 }
+-- piedad: sobres menos para que el ultimo hueco asegure holo o mejor
+generador.suerte = { segunda = 0, extra = 0, godpack = 1, piedad = 0 }
 
 local function tirar(porRareza, pesos, nivelMinimo)
     local candidatas, total = {}, 0
@@ -157,7 +158,7 @@ function generador.sobre(tipo)
     for _, hueco in ipairs(tipo.huecos) do
         local pesos = godpack and pesosGod or hueco.rarezas
         if secreta and hueco == ultimo then pesos = { secreta = 1 } end
-        local minimo = (hueco == ultimo and seco >= tipo.piedad) and 4 or 1
+        local minimo = (hueco == ultimo and seco >= tipo.piedad - (generador.suerte.piedad or 0)) and 4 or 1
         for _ = 1, hueco.cantidad do
             local c = sacarDe(porRareza, pesos, minimo, usadas)
             -- segunda oportunidad: el ultimo hueco se tira otra vez y te quedas la mejor

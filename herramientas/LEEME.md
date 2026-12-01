@@ -32,6 +32,10 @@ Estrategias: `nada`, `abreRapido`, `abreMovil`, `lanzamiento` (compra el día de
 - `RITMO=9`: 9 sobres por minuto, como un jugador rápido.
 - `MINUTOS=20`: minutos de directo al día.
 - `PRODUCTOS=no`: `meneses` no compra ETB, tins ni blísters (para comparar).
+- `STOCK=2` (lo normal): no compra si ya tiene sobres para 2 días de directo. `STOCK=0`: compra todo lo que hay, como antes.
+- `RESUMEN=1`: dinero / dinero + sellado a precio de tienda (sin colección ni precio de mercado), por días.
+- `SOLO=solo SOLO_MEJORA=aro`: solo compra esa mejora (y lo que pide antes). `SOLO_HASTA=2`: sin pasar del nivel 2.
+- `CURVA=archivo`: guarda el dinero + sellado de cada día (media) para comparar estrategias día a día.
 - `TRAZA=1`: cada 10 días, dinero, seguidores, propinas y venta. `TRAZA=todas`: el día 20 de cada partida.
 
 La referencia que uso: un buen jugador tiene para unas 2 cajas el día 20 y un novato no se arruina.

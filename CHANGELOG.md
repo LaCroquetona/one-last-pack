@@ -10,6 +10,39 @@ fase 3 = v0.7.2-0.7.4, fase 4 = v0.8.0-0.8.2. Desde la v0.9.0 ya no hay
 fases: se sigue el roadmap. La v0.9.0 se preparó como v0.8.3 y salió con
 otro número.
 
+## v0.11.2 - 2026-11-18 - Árbol de mejoras
+
+- **Las mejoras son ahora un árbol** en la app MEJORAS del móvil. Se
+  arrastra para moverlo, se acerca con la rueda, pellizcando o con - y +,
+  y CENTRAR lo devuelve al centro. Cada nodo enseña si se puede comprar,
+  si está a medias o al máximo, y su ficha dice qué da el siguiente nivel.
+  Las de después de la demo se ven apagadas.
+- Cinco ramas: SUERTE, VENTA, DIRECTO, TIENDA y MESA. Algunas piden una
+  mejora de otra rama antes (VENDER TIN pide TIN, TIENDA EN EL PERFIL pide
+  MANOS RÁPIDAS): se ven punteadas y la ficha dice qué falta.
+- Niveles de uno en uno, más baratos al principio y más caros arriba.
+- Mejoras nuevas:
+  - VENTA EN DIRECTO: ya no va por seguidores, es una mejora barata. Al
+    llegar a 50 seguidores, un aviso te manda a comprarla.
+  - PIEDAD CORTA: te aseguran una holo o mejor antes.
+  - CUPO POR PRODUCTO: la tienda te guarda los productos sellados aparte
+    de los sobres.
+  - TIN, BLÍSTER y DISTRIBUIDOR DE CAJAS: el tin y las cajas salen en la
+    tienda con su mejora; cada nivel de BLÍSTER es uno más al día y cada
+    nivel de DISTRIBUIDOR, una caja más al día.
+  - VENDER BLÍSTER, VENDER TIN y VENDER CAJAS: en la venta en directo te
+    piden productos enteros.
+  - MÁS PEDIDOS: hasta 5 compradores a la vez en la venta.
+- CUENTA PRO y BUENA REPUTACIÓN tienen 5 niveles; al máximo, la oferta
+  del móvil puede subir hasta un 50%. PROVEEDOR tiene 4 niveles más grandes.
+- Partidas guardadas: las mejoras vuelven a cero y se devuelve todo lo
+  gastado en ellas.
+- La tienda recibe menos sobres sueltos al día: 6 en el lanzamiento, 12
+  después y 15 en la reimpresión.
+- El ritmo normal de apertura en directo sube a 5 sobres por minuto.
+- El móvil tiene el cuerpo casi negro y las barras del color de la
+  pantalla, para que no parezca un rectángulo pegado.
+
 ## v0.11.1 - 2026-11-11 - Cartas en la mesa durante el directo
 
 - **En directo, las cartas se quedan en la mesa**, en zonas pintadas en el

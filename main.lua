@@ -399,6 +399,34 @@ function love.mousemoved(x, y)
     if escena == "menu" then menu.mover(mx, my) end
 end
 
+-- dos dedos en la pantalla: pellizco (zoom del arbol de mejoras)
+local dedos = {}
+local function pellizcar()
+    local a, b
+    for _, d in pairs(dedos) do
+        if not a then a = d elseif not b then b = d end
+    end
+    if b and escena == "movil" then
+        movil.pellizco(math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2), (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+    end
+end
+
+function love.touchpressed(id, x, y)
+    dedos[id] = { aJuego(x, y) }
+    pellizcar()
+end
+
+function love.touchmoved(id, x, y)
+    if not dedos[id] then return end
+    dedos[id] = { aJuego(x, y) }
+    pellizcar()
+end
+
+function love.touchreleased(id)
+    dedos[id] = nil
+    movil.pellizco(nil)
+end
+
 function love.wheelmoved(_, y)
     if tutorial.bloquea() then return end
     if dev.abierto and ui.mx >= 470 then

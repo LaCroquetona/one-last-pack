@@ -3,9 +3,7 @@ local productos = require "datos.productos"
 local datosPromos = require "datos.promos"
 local sets = require "datos.sets"
 local rarezas = require "datos.rarezas"
-local datosMercado = require "datos.mercado"
 local datosCalendario = require "datos.calendario"
-local datosMejoras = require "datos.mejoras"
 local p = require "datos.paleta"
 local partida = require "src.partida"
 local datosFundas = require "datos.fundas"
@@ -22,6 +20,7 @@ local ui = require "src.ui"
 local nav = require "src.nav"
 local vendedores = require "src.vendedores"
 local guia = require "src.guia"
+local arbol = require "src.arbol"
 local logros = require "src.logros"
 
 local lg = love.graphics
@@ -43,7 +42,6 @@ local fichaProd   -- producto sellado abierto en su ficha: { pid, primera }
 local setVista
 local rango = 30
 local pestanaCartera = "top"
-local pestanaMejoras = "suerte"
 local seccionSet = "s1"
 local scroll, altoContenido = {}, {}
 local abriendo            -- animacion al abrir una app
@@ -197,6 +195,9 @@ function movil.preparar()
     lg.setCanvas()
 end
 
+-- cuerpo del movil: casi negro, mas oscuro que la pantalla
+local CUERPO = { 0.05, 0.05, 0.07 }
+
 local function marco()
     -- sombra, botones laterales, canto metalico y cuerpo negro
     lg.setColor(0, 0, 0, 0.4)
@@ -207,7 +208,7 @@ local function marco()
     lg.rectangle("fill", TEL.x + TEL.w - 1, TEL.y + 78, 4, 34, 1, 1)
     lg.setColor(p.gris)
     lg.rectangle("fill", TEL.x - 1, TEL.y - 1, TEL.w + 2, TEL.h + 2, 22, 22)
-    lg.setColor(p.negro)
+    lg.setColor(CUERPO)
     lg.rectangle("fill", TEL.x, TEL.y, TEL.w, TEL.h, 21, 21)
     lg.setColor(1, 1, 1, 0.1)
     lg.rectangle("fill", TEL.x + 22, TEL.y + 1, TEL.w - 44, 1)
@@ -223,7 +224,7 @@ for i = 0, RADIO - 1 do
 end
 
 local function esquinasPantalla()
-    lg.setColor(p.negro)
+    lg.setColor(CUERPO)
     local x2, y2 = PANT.x + PANT.w, PANT.y + PANT.h
     for i, w in ipairs(TAPA) do
         if w > 0 then
@@ -238,7 +239,7 @@ end
 
 local function barraEstado()
     local x, y = PANT.x, PANT.y
-    lg.setColor(0, 0, 0, app == "inicio" and 0.25 or 1)
+    if app == "inicio" then lg.setColor(0, 0, 0, 0.25) else lg.setColor(p.negro) end
     lg.rectangle("fill", x, y, PANT.w, BARRA)
     fuentes.texto("DÍA " .. mercado.dia(), x + 12, y + 3, 1, p.blanco)
     -- camara en la pantalla
@@ -258,7 +259,7 @@ end
 
 local function barraInicio()
     local y = PANT.y + PANT.h - INICIO
-    lg.setColor(0, 0, 0, app == "inicio" and 0.25 or 1)
+    if app == "inicio" then lg.setColor(0, 0, 0, 0.25) else lg.setColor(p.negro) end
     lg.rectangle("fill", PANT.x, y, PANT.w, INICIO)
     local encima = ui.encima == "m_inicio"
     lg.setColor(encima and p.blanco or p.grisclaro)
@@ -276,6 +277,7 @@ local function cabecera(titulo)
     fuentes.texto("<", PANT.x + 6, y + 4, 1, encima and p.amarillo or p.blanco)
     ui.zona("m_atras", PANT.x, y, 24, CABECERA)
     fuentes.texto(titulo, PANT.x, y + 4, 1, p.blanco, "center", PANT.w)
+    if app == "mejoras" then ui.boton("m_arb_centrar", "CENTRAR", PANT.x + PANT.w - 46, y + 1, 40, 12, p.grisosc) end
 end
 
 local function chip(texto, x, y, color)
@@ -422,6 +424,7 @@ local function icono(a, cx, cy)
     end
     -- app nueva sin abrir: punto rojo a la izquierda (a la derecha va el numero)
     if guia.puntoApp(a.id) then guia.dibujarPunto(x + 1, y + 1) end
+    if a.id == "mejoras" and badge == 0 and arbol.hayAlgo() then guia.dibujarPunto(x + 25, y + 1) end
     ui.zona(id, x - 4, y - 4, 34, 46)
 end
 
@@ -1081,73 +1084,9 @@ local function appVentas()
     acabarLista(y + 14)
 end
 
--- mejoras (datos/mejoras.lua): suerte, venta y directo
-
-local GRUPOS = {
-    { "suerte", "SUERTE", "PARA TODOS LOS SOBRES QUE ABRAS DESDE YA" },
-    { "venta", "VENTA", "PARA LO QUE VENDES POR EL MÓVIL" },
-    { "directo", "DIRECTO", "PARA TUS DIRECTOS EN LA MESA" },
-    { "tienda", "TIENDA", "LO QUE COMPRAS Y CÓMO TE LLEGA" },
-    { "mesa", "MESA", "PARA CUANDO ABRES SOBRES" },
-}
-
-local function decimal(v)
-    return (string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", ""):gsub("%.", ","))
-end
-
-local function efectoMejora(m, v)
-    if m.formato == "veces" then return "X" .. decimal(v) end
-    if m.formato == "comision" then return decimal((datosMercado.comision - v) * 100) .. "%" end
-    if m.formato == "huecos" then return tostring(datosMercado.anuncios.maximo + v) end
-    -- curva: probabilidad de que una oferta sea de un 20% o mas sobre el valor
-    if m.formato == "curva" then return math.floor((1 - 0.5 ^ (1 / v)) * 100 + 0.5) .. "%" end
-    if m.formato == "rebaja" then return (v > 0 and "-" or "") .. decimal(v * 100) .. "%" end
-    if m.formato == "stock" then return "+" .. v .. "/DÍA" end
-    if m.formato == "nombres" then return m.nombres[v] end
-    return math.floor(v * 100 + 0.5) .. "%"
-end
-
+-- mejoras: el arbol (src/arbol.lua)
 local function appMejoras()
-    local x, w = CONT.x + 4, CONT.w - 8
-    local y = empezarLista() + 4
-    local tw = math.floor((w + 2) / #GRUPOS)
-    local subtitulo
-    for i, g in ipairs(GRUPOS) do
-        ui.boton("m_mtab_" .. g[1], g[2], x + (i - 1) * tw, y, tw - 2, 13, pestanaMejoras == g[1] and p.violeta or p.grisosc)
-        if pestanaMejoras == g[1] then subtitulo = g[3] end
-    end
-    y = y + 18
-    fuentes.texto(subtitulo, x, y, 1, p.grisclaro, "center", w)
-    y = y + 12
-    for _, m in ipairs(datosMejoras) do
-        if m.grupo == pestanaMejoras then
-            local n = partida.nivelMejora(m.id)
-            local _, lineas = fuentes.envolver(m.texto, w - 12)
-            local alto = 40 + #lineas * fuentes.linea()
-            lg.setColor(p.grisosc)
-            lg.rectangle("fill", x, y, w, alto - 2)
-            fuentes.texto(m.nombre, x + 5, y + 4, 1, p.blanco)
-            fuentes.parrafo(m.texto, x + 5, y + 13, p.grisclaro, w - 12)
-            local py = y + 15 + #lineas * fuentes.linea()
-            -- un cuadradito por nivel (mas estrechos si hay muchos)
-            local paso = math.min(10, math.floor((w - 72) / #m.valores))
-            for k = 1, #m.valores do
-                lg.setColor(k <= n and p.lima or p.negro)
-                lg.rectangle("fill", x + 5 + (k - 1) * paso, py, paso - 2, 5)
-            end
-            local cad = "AHORA " .. efectoMejora(m, partida.efecto(m.id))
-            if m.valores[n + 1] then cad = cad .. " > " .. efectoMejora(m, m.valores[n + 1]) end
-            fuentes.texto(cad, x + 5, py + 9, 1, p.cian)
-            local coste = partida.costeMejora(m)
-            if coste then
-                ui.boton("m_mej_" .. m.id, ui.dinero(coste), x + w - 62, py + 2, 58, 14, p.verde, partida.dinero >= coste)
-            else
-                fuentes.texto("AL MÁXIMO", x + w - 62, py + 6, 1, p.amarillo, "center", 58)
-            end
-            y = y + alto + 2
-        end
-    end
-    acabarLista(y + 4)
+    arbol.dibujar(CONT.x, CONT.y, CONT.w, CONT.h, mano.dy)
 end
 
 -- encargos: gente que te paga por abrir sobres concretos
@@ -1807,18 +1746,16 @@ function movil.click(id)
                 ir(destino, { x = cx - 13, y = cy - 13, w = 26, h = 26 })
             end
         end
-    elseif id:match("^m_mej_") then
-        for _, m in ipairs(datosMejoras) do
-            if id == "m_mej_" .. m.id then
-                local coste = partida.comprarMejora(m)
-                if coste then
-                    sonido.tocar("moneda")
-                    sonido.tocar("nueva")
-                    fx.texto(ui.mx, ui.my - 12, "-" .. ui.dinero(coste), p.rojo)
-                    fx.confeti(ui.mx, ui.my, 30, 120)
-                    partida.guardar()
-                end
-            end
+    elseif id == "m_arb_centrar" then
+        arbol.centrar()
+    elseif id:match("^m_arb_") then
+        local coste = arbol.click(id)
+        if coste then
+            sonido.tocar("moneda")
+            sonido.tocar("nueva")
+            fx.texto(ui.mx, ui.my - 12, "-" .. ui.dinero(coste), p.rojo)
+            fx.confeti(ui.mx, ui.my, 30, 120)
+            partida.guardar()
         end
     elseif id:match("^m_enc_si") then
         if partida.aceptarEncargo(tonumber(id:sub(9))) then
@@ -1830,9 +1767,6 @@ function movil.click(id)
         partida.guardar()
     elseif id:match("^m_rango") then
         rango = tonumber(id:sub(8))
-    elseif id:match("^m_mtab_") then
-        pestanaMejoras = id:sub(8)
-        scroll.mejoras = 0
     elseif id:match("^m_sec_") then
         seccionSet = id:sub(7)
     elseif id:match("^m_tab_") then
@@ -1952,12 +1886,18 @@ end
 
 function movil.presionar(id, x, y)
     if not enLista(x, y) then return false end
-    toque = { id = id, y0 = y, s0 = scroll[app] or 0, movido = false }
+    toque = { id = id, x0 = x, y0 = y, s0 = scroll[app] or 0, movido = false }
+    if app == "mejoras" then toque.arbol = arbol.empezar() end
     return true
 end
 
-function movil.arrastrar(_, y)
+function movil.arrastrar(x, y)
     if not toque then return end
+    if toque.arbol then
+        if math.abs(x - toque.x0) + math.abs(y - toque.y0) > 4 then toque.movido = true end
+        if toque.movido and not toque.pellizco then arbol.mover(toque.arbol, x - toque.x0, y - toque.y0) end
+        return
+    end
     local dy = y - toque.y0
     if math.abs(dy) > 4 then toque.movido = true end
     if toque.movido then scroll[app] = math.max(0, toque.s0 - dy) end
@@ -1969,12 +1909,22 @@ function movil.soltar()
     if t and not t.movido and t.id then
         sonido.tocar("click")
         movil.click(t.id)
+    elseif t and t.arbol and not t.movido then
+        arbol.click(nil)
     end
+end
+
+-- dos dedos en el arbol: zoom (d: distancia entre ellos; nil al soltar)
+function movil.pellizco(d, cx, cy)
+    if app ~= "mejoras" then return end
+    if toque then toque.movido, toque.pellizco = true, true end
+    arbol.pellizco(d, cx, cy)
 end
 
 function movil.rueda(dy)
     if app == "inicio" then return end
     if ui.mx < PANT.x or ui.mx > PANT.x + PANT.w or ui.my < PANT.y or ui.my > PANT.y + PANT.h then return end
+    if app == "mejoras" then arbol.rueda(dy, ui.mx, ui.my) return end
     scroll[app] = math.max(0, (scroll[app] or 0) - dy * 18)
 end
 

@@ -10,15 +10,16 @@
 -- cabe: cuantos caben en un hueco de la tienda y del armario
 -- sitio: gancho, balda o suelo. sets: solo de esos sets (nil: todos)
 -- desbloqueo: el de datos/desbloqueos.lua con el que sale (nil: desde el principio)
+-- mejora: solo sale con esa mejora del arbol (datos/mejoras.lua), que dice cuantos llegan
 -- sale = false: hecho, pero aun no se vende
 local lista = {
     { id = "blister", nombre = "BLÍSTER", sitio = "gancho", sobres = 2, precio = 0.975, extra = 20, porDia = 2, cabe = 5 },
     { id = "tin", nombre = "TIN", sitio = "balda", sobres = 5, tops = 10, precio = 0.95, extra = 200, porDia = 1, cabe = 4,
-      sets = { s1 = true, s2 = true }, desbloqueo = "cajas" },
+      sets = { s1 = true, s2 = true }, mejora = "tin" },
     { id = "etb", nombre = "ETB", sitio = "balda", sobres = 9, fundas = 10, precio = 0.92, extra = 150, porDia = 1, cabe = 2,
       desbloqueo = "cajas" },
     -- la caja de siempre: su precio, stock y valor estan en datos/sobres.lua (sobres.caja)
-    { id = "caja", nombre = "CAJA", sitio = "suelo", sobres = 36, cabe = 2, desbloqueo = "cajas" },
+    { id = "caja", nombre = "CAJA", sitio = "suelo", sobres = 36, cabe = 2, mejora = "distribuidor" },
     { id = "tinmix", nombre = "TIN MIX", sitio = "balda", mix = { set1 = 3, set2 = 2 }, tops = 10, precio = 1, extra = 200,
       porDia = 2, cabe = 4, sale = false },
 }

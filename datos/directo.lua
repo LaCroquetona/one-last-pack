@@ -11,7 +11,7 @@ return {
     -- ritmo: abrir mas de "normal" sobres por minuto (mirado en los ultimos
     -- "ventana" segundos) no da mas: cada sobre trae menos propinas y
     -- seguidores de lo normal y las holo menos subidon. Lo viral, entero
-    ritmo = { normal = 4, ventana = 60 },
+    ritmo = { normal = 5, ventana = 60 },
     -- hasta cuantos directos hechos se avisa de que abres sobres sin directo
     avisarHasta = 3,
     -- lo que tarda la gente en llegar al empezar y en moverse (por segundo)
@@ -86,8 +86,8 @@ return {
         porMinuto = 0.5, porEspectador = 0.3, maxPorMinuto = 4, espectadoresMin = 1,
         max = 3, segundos = 90,
         margen = { 1.0, 1.06 }, margenPorEspectador = 0.0015, margenMax = 0.05,
-        -- hace falta tener estos seguidores para hacer directos de venta
-        desbloqueo = 50,
+        -- max: compradores a la vez (MAS PEDIDOS sube el tope); el directo de
+        -- venta sale con la mejora VENTA EN DIRECTO (datos/mejoras.lua)
         -- el primer comprador llega pronto (segundos) si tienes sobres
         primero = 10,
         -- hype: lo que abres en directo (tuyo o vendido) da ganas de comprar.

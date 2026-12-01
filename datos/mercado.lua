@@ -97,7 +97,7 @@ return {
     productos = { inercia = 0.8, ruido = 0.015, vuelta = 0.96, max = 1.3 },
 
     -- sobres que llegan a la tienda cada dia
-    stock = { lanzamiento = 10, impresion = 20, reimpresion = 25 },
+    stock = { lanzamiento = 6, impresion = 12, reimpresion = 15 },
 
     -- ventas al dia de cada rareza (para las barras de volumen de las graficas)
     volumen = { comun = 40, infrecuente = 20, rara = 8, holo = 4, fullart = 2, secreta = 1 },
@@ -118,6 +118,7 @@ return {
         probSegunda = 0.3,
         ofertasMax = 3,        -- por anuncio a la vez
         rango = { 1.0, 1.4 },   -- lo que ofrecen respecto al valor (antes de la comision)
+        techoMax = 1.5,         -- el techo del rango con BUENA REPUTACION al maximo
         -- lo raras que son las ofertas altas: en datos/mejoras.lua (BUENA REPUTACION, 3 sin mejora)
         dias = 2,              -- lo que dura una oferta
         subida = 0.15,         -- "pedir mas"
