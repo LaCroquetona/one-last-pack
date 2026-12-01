@@ -137,6 +137,13 @@ local function bloqueado()
     return transicion.activa() or (escena == "mesa" and apertura.bloqueada()) or (escena == "movil" and movil.ocupado())
 end
 
+-- lo que se estaba escribiendo (nombre de carpeta, canal...) se acaba al pulsar otra cosa
+local function soltarTextos(id)
+    carpeta.soltarTexto(id)
+    directo.soltarTexto(id)
+    opciones.soltarTexto(id)
+end
+
 function nav.ir(nombre)
     -- la primera vez que coges el movil en directo, la mascota avisa de que se corta
     if nombre == "movil" and escena ~= "movil" and directo.activo()
@@ -144,6 +151,9 @@ function nav.ir(nombre)
         return
     end
     reporte.apuntar("ir " .. nombre)
+    soltarTextos()
+    -- a mitad de resumen: las cartas van antes a su sitio (y las del comprador, a su hueco)
+    if escena == "mesa" and nombre ~= "mesa" then mesa.entregarResumen(true) end
     sonido.carga(0)
     if nombre == "menu" then sonido.musica(MUSICA_INTRO, 2) end
     -- el movil del directo es el mismo: si lo coges, se acaba el directo
@@ -163,6 +173,11 @@ function nav.ir(nombre)
 end
 
 function nav.empezar()
+    -- partida de antes de los logros (al cambiar de ranura, copiar o continuar): sin avisos
+    if partida.logrosSinAviso then
+        logros.revisar(1, true)
+        partida.logrosSinAviso = false
+    end
     sonido.pararMusica(2)
     dineroVisto = partida.dinero
     transicion.empezarDia()
@@ -188,6 +203,7 @@ end
 function nav.pasarDia(directoYa)
     if transicion.activa() then return end
     reporte.apuntar("pasar dia")
+    if escena == "mesa" then mesa.entregarResumen(true) end
     directo.terminar()
     if directoYa then
         movil.pasarDia()
@@ -202,6 +218,11 @@ function nav.verCarta(id)
 end
 
 function nav.ficha(id, primera)
+    -- en directo, antes el aviso de que se corta (si dices que no, no se abre nada)
+    if escena ~= "movil" and directo.activo()
+        and tutorial.avisarMovil(function() nav.ficha(id, primera) end) then
+        return
+    end
     movil.abrirFicha(id, primera)
     nav.ir("movil")
 end
@@ -229,7 +250,10 @@ function love.load()
     mesa.preparar()
     partida.elegirRanura(partida.ranuraGuardada())
     partida.cargar()
-    if partida.logrosSinAviso then logros.revisar(1, true) end
+    if partida.logrosSinAviso then
+        logros.revisar(1, true)
+        partida.logrosSinAviso = false
+    end
     menu.preparar()
     dineroVisto = partida.dinero
     reporte.contexto = function() return "D" .. mercado.dia() .. " " .. tostring(escena) end
@@ -337,6 +361,7 @@ function love.mousepressed(x, y, boton)
     ui.mx, ui.my = mx, my
     local id = ui.click(mx, my)
     reporte.apuntar(id and ("click " .. id) or string.format("click %d,%d", mx, my))
+    soltarTextos(id)
     if ui.clickModal(id) or ui.clickOverlay(id) then
         if id then sonido.tocar("click") end
         return
@@ -406,7 +431,9 @@ local function pellizcar()
     for _, d in pairs(dedos) do
         if not a then a = d elseif not b then b = d end
     end
-    if b and escena == "movil" then
+    if b and ui.overlay and ui.overlay.pellizco then
+        ui.overlay.pellizco(math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2))
+    elseif b and escena == "movil" then
         movil.pellizco(math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2), (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
     end
 end
@@ -425,12 +452,17 @@ end
 function love.touchreleased(id)
     dedos[id] = nil
     movil.pellizco(nil)
+    if ui.overlay and ui.overlay.pellizco then ui.overlay.pellizco(nil) end
 end
 
 function love.wheelmoved(_, y)
     if tutorial.bloquea() then return end
     if dev.abierto and ui.mx >= 470 then
         dev.scroll = dev.scroll - y * 24
+        return
+    end
+    if ui.overlay and ui.overlay.rueda then
+        ui.overlay.rueda(y)
         return
     end
     if escena == "movil" then movil.rueda(y) end

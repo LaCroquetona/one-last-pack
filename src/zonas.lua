@@ -3,7 +3,7 @@
 -- fila) y PEDIDOS (en la venta: el taquito de cada comprador con su post-it;
 -- al completarse se mete en un sobre acolchado y sale volando).
 -- Las cartas tuyas son entradas de partida.mesa con zona = "taco" o "hits":
--- ya estan en tu coleccion y vuelven al armario con RECOGER MESA.
+-- ya estan en tu coleccion y vuelven al armario arrastrando el taco al mueble.
 local rarezas = require "datos.rarezas"
 local productos = require "datos.productos"
 local p = require "datos.paleta"
@@ -115,12 +115,19 @@ local function lista(zona)
     return l
 end
 
+-- mientras se pinta, la lista ordenada se calcula una sola vez (nada cambia a medias)
+local hitsPintando
+
 local function hits()
+    if hitsPintando then return hitsPintando end
     local l = lista("hits")
     table.sort(l, function(a, b)
         local da, db = partida.carta(a.id), partida.carta(b.id)
         local ra, rb = da and rarezas.rango(da) or 0, db and rarezas.rango(db) or 0
         if ra ~= rb then return ra < rb end
+        -- a igual rareza, por nombre: las copias de la misma carta, juntas
+        local na, nb = da and da.nombre or "", db and db.nombre or ""
+        if na ~= nb then return na < nb end
         return a.u < b.u
     end)
     return l
@@ -265,6 +272,8 @@ local function pintarPila(l, e, semilla, hover)
         end
         return total > 0 and si * 2 > total
     end, CW * e)
+    -- con hover la de arriba se levanta: debajo se ve la siguiente, quieta
+    if hover and n > 1 then dibujarCopia(l[n - 1], 0, 0, e, 0) end
     dibujarCopia(l[n], 0, 0, e, 0, nil, hover)
 end
 
@@ -293,6 +302,15 @@ end
 
 local function volando(s)
     return s.vuelo and s.vuelo.t < VUELO
+end
+
+-- las que ya han llegado (sin las que van volando): lo que se ve en el taco
+local function asentadas(l)
+    local r = {}
+    for _, s in ipairs(l) do
+        if not volando(s) then table.insert(r, s) end
+    end
+    return r
 end
 
 -- lo que ocupa el taco: su recuadro y, si asoma por arriba, hasta la carta
@@ -460,6 +478,9 @@ local function postit(r, h)
 end
 
 -- sobre acolchado: crece tapando el taquito, se cierra con el nombre y sale volando
+local KRAFT, KRAFT_OSC, KRAFT_CLARO = { 0.80, 0.64, 0.42 }, { 0.62, 0.46, 0.28 }, { 0.90, 0.76, 0.55 }
+local CINTA, CINTA_CLARA = { 0.55, 0.40, 0.22 }, { 0.70, 0.55, 0.32 }
+
 local function dibujarEnvio(r, h)
     local t = h.envio
     local cx = r.x + r.w / 2
@@ -473,26 +494,38 @@ local function dibujarEnvio(r, h)
     lg.translate(x, yb - alto / 2)
     lg.rotate(vuelo * 1.5)
     local top = alto / 2 - a
-    lg.setColor(p.negro)
-    lg.rectangle("fill", -w / 2 - 1, top - 1, w + 2, a + 2)
-    lg.setColor(0.80, 0.64, 0.42)
-    lg.rectangle("fill", -w / 2, top, w, a)
-    lg.setColor(0.62, 0.46, 0.28)
-    for yy = top + 2, alto / 2 - 2, 3 do
-        for xx = -w / 2 + 1 + (math.floor(yy) % 2), w / 2 - 2, 4 do lg.rectangle("fill", xx, yy, 1, 1) end
+    -- sobre acolchado de kraft: se nota el bulto del taco por dentro y lleva cinta
+    local function R(c, rx, ry, ww, hh, al)
+        lg.setColor(c[1], c[2], c[3], al or 1)
+        lg.rectangle("fill", rx, ry, ww, hh)
     end
+    R(p.negro, -w / 2 + 2, top + 3, w, a, 0.35)
+    R(p.negro, -w / 2 - 1, top - 1, w + 2, a + 2)
+    R(KRAFT, -w / 2, top, w, a)
     if q >= 1 then
-        lg.rectangle("fill", -w / 2, top + 6, w, 1)
-        ui.caja(-w / 2 + 3, -4, w - 6, 15, p.blanco)
+        local bw, bh = math.floor(w * 0.47), math.floor(alto * 0.78)
+        local bx, by = -math.floor(bw / 2), -math.floor(bh / 2) + 1
+        R(KRAFT_OSC, bx + 1, by + bh, bw, 2)
+        R(KRAFT_OSC, bx + bw, by + 1, 2, bh)
+        R(KRAFT_CLARO, bx, by, bw, bh)
+        R(p.blanco, bx, by, bw, 1, 0.5)
+        R(p.blanco, bx, by, 1, bh, 0.4)
+        local cy = math.floor(alto * 0.17)
+        R(CINTA, -w / 2, cy, w, 5)
+        R(CINTA_CLARA, -w / 2, cy, w, 1)
+        local ew = w - 18
+        ui.caja(-ew / 2, -math.floor(alto * 0.26) - 3, ew, 15, p.blanco)
         local nombre = h.pe.nombre:upper()
-        while #nombre > 1 and fuentes.ancho(nombre) > w - 8 do nombre = nombre:sub(1, -2) end
-        fuentes.texto("PARA", -w / 2, -2, 1, p.gris, "center", w)
-        fuentes.texto(nombre, -w / 2, 4, 1, p.negro, "center", w)
+        while #nombre > 1 and fuentes.ancho(nombre) > ew - 2 do nombre = nombre:sub(1, -2) end
+        fuentes.texto("PARA", -w / 2, -math.floor(alto * 0.26) - 1, 1, p.gris, "center", w)
+        fuentes.texto(nombre, -w / 2, -math.floor(alto * 0.26) + 5, 1, p.negro, "center", w)
         if t > 0.5 then
             lg.setColor(p.rojo)
             lg.rectangle("fill", w / 2 - 12, top + 2, 9, 7)
             lg.setColor(p.blanco)
             lg.rectangle("fill", w / 2 - 11, top + 3, 7, 5)
+            lg.setColor(p.rojo)
+            lg.rectangle("fill", w / 2 - 9, top + 4, 3, 3)
         end
     end
     lg.pop()
@@ -526,6 +559,7 @@ end
 
 function zonas.dibujar()
     if not zonas.activas() then return end
+    hitsPintando = hits()
     dibujarTaco()
     dibujarHits()
     if zonas.columna() then
@@ -533,6 +567,7 @@ function zonas.dibujar()
         marco(col, "PEDIDOS")
         for i = 1, directo.maxPedidos() do dibujarHueco(i) end
     end
+    hitsPintando = nil
 end
 
 -- lo que va por encima de todo: el abanico, lo que vuela y los envios
@@ -560,7 +595,7 @@ local function sitiosAbanico(n)
 end
 
 local function dibujarAbanico()
-    local l = grupoAbanico == "holo" and hitsDe(true) or lista("taco")
+    local l = asentadas(grupoAbanico == "holo" and hitsDe(true) or lista("taco"))
     local desde = math.max(1, #l - MAX_ABANICO + 1)
     local n = #l - desde + 1
     if n <= 0 then return end
@@ -643,13 +678,11 @@ function zonas.dibujarEncima()
         local h = huecos[i]
         if h and h.envio and h.envio > 0 then dibujarEnvio(sitioHueco(i), h) end
     end
-    if abanicoAbierto() and #lista("taco") > 0 then dibujarAbanico() end
-end
-
--- donde va el boton RECOGER MESA con las zonas a la vista
-function zonas.sitioRecoger()
-    local _, r = geo()
-    return r.x + r.w - 76, r.y - 7, 72, 12
+    if abanicoAbierto() and #lista("taco") > 0 then
+        hitsPintando = hits()
+        dibujarAbanico()
+        hitsPintando = nil
+    end
 end
 
 -- logica
@@ -671,7 +704,9 @@ function zonas.recibirComprador(pe, cartas)
     if not h then
         local i = libre()
         if not i then
+            -- sin hueco libre: sale directo por correo
             fx.texto(T.x + T.w / 2, T.y + 100, "ENVIADO A " .. pe.nombre:upper(), p.lima)
+            if pe.acabado then directo.enviado(pe) end
             return
         end
         h = { pe = pe, cartas = {}, sobres = 0 }
@@ -684,12 +719,33 @@ function zonas.recibirComprador(pe, cartas)
     if pe.acabado then h.envio = -VUELO - 0.35 end
 end
 
+local function volandoA(pe)
+    for _, v in ipairs(vuelos) do
+        if v.pe == pe then return true end
+    end
+    return false
+end
+
 local function enPedidos(pe)
     for _, o in ipairs(directo.pedidos()) do
         if o == pe then return true end
     end
     return false
 end
+
+-- se cierra el directo: lo suelto en el tapete se mete en el taco (lo sacado
+-- de los hits vuelve a los hits). Lo llama directo.terminar
+local function alTacoLoSuelto()
+    for _, s in ipairs(partida.mesa) do
+        if not s.zona then
+            s.zona, s.vuelve = s.vuelve or "taco", nil
+            if s.x then s.vuelo = { x = s.x, y = s.y, e = s.e or 1.75, t = 0 } end
+            s.x, s.y, s.r, s.ra, s.e, s.z, s.nueva = nil, nil, nil, nil, nil, nil, nil
+        end
+    end
+end
+
+directo.alTerminar = alTacoLoSuelto
 
 function zonas.update(dt)
     for _, s in ipairs(partida.mesa) do
@@ -704,7 +760,10 @@ function zonas.update(dt)
     for k = #vuelos, 1, -1 do
         local v = vuelos[k]
         v.t = v.t + dt
-        if v.t >= VUELO then
+        if not directo.activo() then
+            -- se corto el directo: lo del comprador ya no se ve volar
+            table.remove(vuelos, k)
+        elseif v.t >= VUELO then
             local h = huecoDe(v.pe)
             if h then table.insert(h.cartas, v.def) end
             table.remove(vuelos, k)
@@ -721,7 +780,10 @@ function zonas.update(dt)
     end
     for i = 1, directo.maxPedidos() do
         local h = huecos[i]
-        if h and h.envio then
+        if h and not directo.activo() then
+            -- se corto el directo (tambien a mitad de un envio): sin columna no hay paquete
+            huecos[i] = nil
+        elseif h and h.envio then
             local antes = h.envio
             h.envio = h.envio + dt
             if antes <= 0 and h.envio > 0 then
@@ -735,9 +797,12 @@ function zonas.update(dt)
                 directo.enviado(h.pe)
             end
             if h.envio >= ENVIO then huecos[i] = nil end
-        elseif h and not enPedidos(h.pe) and (not h.pe.empezado or not directo.activo()) then
-            -- caducado, rechazado o el directo se acabo a medias
+        elseif h and not enPedidos(h.pe) and not h.pe.empezado then
+            -- caducado o rechazado
             huecos[i] = nil
+        elseif h and not enPedidos(h.pe) and h.pe.acabado and not volandoA(h.pe) and apertura.comprador() ~= h.pe then
+            -- acabado sin que llegue otro sobre (se anulo el ultimo): se envia lo que tiene
+            h.envio = -0.35
         end
     end
     if not ui.tactil then abiertoTactil = false end
@@ -793,10 +858,10 @@ function zonas.copiaEn(x, y)
     if not id or id == "zt_fondo" then return nil end
     local s
     if id == "zt_pila" then
-        local l = lista("taco")
+        local l = asentadas(lista("taco"))
         s = l[#l]
     elseif id == "zt_holo" then
-        local l = hitsDe(true)
+        local l = asentadas(hitsDe(true))
         s = l[#l]
     else
         local u = tonumber(id:sub(4))
@@ -819,10 +884,10 @@ function zonas.coger(id)
     if not id or (id:sub(1, 3) ~= "zt_" and id:sub(1, 3) ~= "zh_") or id == "zt_fondo" then return nil end
     local s
     if id == "zt_pila" then
-        local l = lista("taco")
+        local l = asentadas(lista("taco"))
         s = l[#l]
     elseif id == "zt_holo" then
-        local l = hitsDe(true)
+        local l = asentadas(hitsDe(true))
         s = l[#l]
     else
         local u = tonumber(id:sub(4))
@@ -879,6 +944,7 @@ end
 
 -- para las pruebas
 function zonas.huecos() return huecos end
+function zonas.hitsOrden() return hits() end
 
 function zonas.reiniciar()
     huecos, vuelos = {}, {}

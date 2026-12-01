@@ -443,6 +443,20 @@ function directo.terminar(silencioso)
         end
     end
     cola = {}
+    -- producto de un comprador a medias: se le devuelve lo que no se abrio y
+    -- sus sobres se quedan contigo
+    for _, pe in ipairs(d.pedidos) do
+        if pe.prod and pe.empezado and (pe.prepago or 0) > 0 then
+            local vuelve = math.floor((pe.cobrado or 0) * pe.prepago / productos[pe.prod].sobres * 100 + 0.5) / 100
+            pe.cobrado = (pe.cobrado or 0) - vuelve
+            partida.dinero = partida.dinero - vuelve
+            d.ingresos = d.ingresos - vuelve
+            pe.prepago = 0
+        end
+    end
+    partida.soltarComprador()
+    -- lo suelto en el tapete, al taco (src/zonas.lua)
+    if directo.alTerminar then directo.alTerminar() end
     local c = partida.canal
     c.directos = c.directos + 1
     c.record = math.max(c.record, d.pico)
@@ -609,16 +623,6 @@ local function precioSobre(t, primera)
     return mercado.sellado(t, primera) or mercado.sellado(t, not primera) or t.precio
 end
 
--- la edicion que sale al sacar un sobre (primero las normales, como la mesa)
-local function edicionQueSale(t)
-    -- ESPACIO saca primero de la caja abierta, luego de los guardados
-    local caja = partida.cajaAbierta
-    if caja and caja.tipo == t.id and caja.quedan > 0 then return caja.primera == true end
-    if partida.sobres(t.id) > 0 then return partida.sobres(t.id, false) <= 0 end
-    -- solo hay cajas cerradas: la que se abriria
-    return partida.cajasDe(t.id, false) <= 0
-end
-
 -- la caja o el producto abierto en la mesa, si es tuyo (lo comprado por
 -- alguien del chat ya no se vende otra vez)
 local function cajaTuya()
@@ -626,13 +630,32 @@ local function cajaTuya()
     if caja and not caja.comprador then return caja end
 end
 
+-- la edicion que sale al sacar un sobre (primero las normales, como la mesa;
+-- sin contar lo apartado ni lo de un comprador)
+local function edicionQueSale(t)
+    -- ESPACIO saca primero de la caja abierta, luego de los guardados
+    local caja = cajaTuya()
+    if caja and caja.tipo == t.id and caja.quedan > 0 then return caja.primera == true end
+    if partida.disponibles(t.id) > 0 then return partida.sinApartar("s", t.id, false) <= 0 end
+    -- solo hay blisters o cajas cerradas: lo que se abriria
+    if partida.prodDisponibles("blister", t.id) > 0 then return partida.sinApartar("blister", t.id, false) <= 0 end
+    return partida.sinApartar("c", t.id, false) <= 0
+end
+
+-- lo que puedes vender ahora de un tipo de sobre: sobres sueltos (guardados,
+-- de la caja abierta y de blisters) y productos enteros
+local function sobresDe(t)
+    local caja = cajaTuya()
+    local n = partida.disponibles(t.id) + partida.prodDisponibles("blister", t.id) * productos.blister.sobres
+    if caja and caja.tipo == t.id then n = n + caja.quedan end
+    return n + partida.cajasDisponibles(t.id) * sobres.caja.sobres
+end
+
+-- los tipos de sobre que se pueden vender ahora (los mismos que cuenta sobresDe)
 local function sobresEnVenta()
     local lista = {}
-    local caja = cajaTuya()
     for _, t in ipairs(sobres.lista) do
-        -- los de la caja abierta y los de las cajas cerradas tambien se venden
-        if partida.disponibles(t.id) > 0 or partida.cajasDisponibles(t.id) > 0
-            or (caja and caja.tipo == t.id and caja.quedan > 0) then table.insert(lista, t) end
+        if sobresDe(t) > 0 then table.insert(lista, t) end
     end
     return lista
 end
@@ -647,15 +670,6 @@ local function productosEnVenta()
         end
     end
     return lista
-end
-
--- lo que puedes vender ahora de un tipo de sobre: sobres sueltos (guardados,
--- de la caja abierta y de blisters) y productos enteros
-local function sobresDe(t)
-    local caja = cajaTuya()
-    local n = partida.disponibles(t.id) + partida.prodDisponibles("blister", t.id) * productos.blister.sobres
-    if caja and caja.tipo == t.id then n = n + caja.quedan end
-    return n + partida.cajasDisponibles(t.id) * sobres.caja.sobres
 end
 
 local VENDER = { blister = "vender_blister", tin = "vender_tin", caja = "vender_caja" }
@@ -854,7 +868,14 @@ function directo.anularReserva(pe)
         poner({ sistema = true, texto = "VENTA ANULADA: -" .. ui.dinero(precio), color = p.naranja, nace = d.t })
     end
     d.comprador = nil
-    if estaba then table.insert(d.pedidos, 1, pe) end
+    if estaba then
+        if #d.pedidos < directo.maxPedidos() then
+            table.insert(d.pedidos, 1, pe)
+        elseif pe.hechos > 0 then
+            -- sin sitio en la lista: se le manda lo que ya tenia (zonas.lua lo envia)
+            pe.n, pe.acabado = pe.hechos, true
+        end
+    end
     partida.guardar()
 end
 
@@ -1008,7 +1029,8 @@ function directo.mensajeReal(m)
         return
     elseif tiene(texto, COMPRAR) then
         -- compra de verdad en un directo de venta; con el tope lleno no sale
-        if d.tipo == "venta" and d.vendiendo and comprasDelChat() < V.chatMax and not pedidoDe(m.nombre) then
+        if d.tipo == "venta" and d.vendiendo and comprasDelChat() < V.chatMax and not pedidoDe(m.nombre)
+            and #d.pedidos < directo.maxPedidos() then
             local pe = nuevoPedido(m.nombre, m.color, queQuiere(texto))
             if pe then
                 poner({ sistema = true, texto = m.nombre:upper() .. (es and " COMPRA " or " BUYS ") .. directo.codigoPedido(pe), color = p.lima, nace = d.t })
@@ -1671,7 +1693,13 @@ end
 function directo.reiniciar()
     d = nil
     chat, cola = {}, {}
+    if editando then love.keyboard.setTextInput(false) end
     editando = nil
+end
+
+-- se pulsa otra cosa (o se cambia de pantalla) escribiendo el nombre del canal: se acaba
+function directo.soltarTexto(id)
+    if editando and id ~= "dir_nombre" and id ~= "dir_ok" then acabarEdicion() end
 end
 
 return directo
