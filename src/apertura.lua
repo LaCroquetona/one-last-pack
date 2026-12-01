@@ -39,6 +39,7 @@ local tipoActual, primeraActual
 local lote
 local idx, fase, tf
 local carga = 0
+local AURA = 0.4     -- con mas carga sale el aura del color del premio
 local latido = 0
 local pulsado = false
 -- en directo abajo van las zonas del tapete (src/zonas.lua): todo un poco mas arriba
@@ -193,7 +194,7 @@ end
 
 -- el sobre aun se puede guardar sin abrir: cayendo o en el tapete sin rasgar
 function apertura.cancelable()
-    return (estado == "entrando" or estado == "sobre") and not tipoActual.promo
+    return (estado == "entrando" or (estado == "sobre" and carga <= AURA)) and not tipoActual.promo
 end
 
 -- el punto (x, y) esta encima del sobre del tapete
@@ -293,6 +294,11 @@ local function impacto(c, r)
     c.tVista = 0
     local pct = partida.porcentaje(c.def.set)
     c.coleccion = pct > 100 and (pct .. "%") or (partida.distintas(c.def.set) .. "/" .. #partida.cartasDe(c.def.set))
+    -- las promos no cuentan para el set: su propia cuenta
+    if c.def.promo then
+        local n, total = partida.promosTengo()
+        c.coleccion = "PROMOS " .. n .. "/" .. total
+    end
     if r.especial then especial(r) else sonido.tocar(r.id) end
     directo.carta(c.def, c.nueva)
     if r.nivel >= 4 then fx.golpear(r.especial and TEXTO_ESPECIAL[r.especial] or r.nombre:upper(), r.color, 40) end
@@ -427,7 +433,9 @@ function apertura.update(dt, mantenido)
     if estado == "entrando" then
         if t > DURACION_ENTRADA then estado, t = "sobre", 0 end
     elseif estado == "sobre" then
-        if mantenido then
+        -- en cuanto sale el aura (y se ve el color del premio) ya no hay vuelta
+        -- atras: sigue cargando solo hasta rasgar
+        if mantenido or carga > AURA then
             carga = math.min(1, carga + dt / 0.8)
         else
             carga = math.max(0, carga - dt * 2.5)
@@ -493,7 +501,7 @@ local function dibujarSobre()
     giro = giro + math.sin(love.timer.getTime() * 23) * soplo * 0.08
 
     -- solo los sobres con premio brillan de color al cargar, el resto en blanco
-    if carga > 0.4 then
+    if carga > AURA then
         local color = mejor.nivel >= 4 and mejor.color or {1, 1, 1}
         fx.aura(CX, y, color, 90 + carga * 40, (carga - 0.4) * 1.2)
     end
@@ -806,10 +814,15 @@ end
 -- devuelve las cartas cuando ya toca (la mesa las coge y llama a recoger)
 local ESPERA_MESA = 1.4
 
-function apertura.cartasListas()
-    if estado ~= "resumen" or t < ESPERA_MESA then return nil end
+-- forzar: ya, aunque no haya pasado la espera (se abre otra cosa encima)
+function apertura.cartasListas(forzar)
+    if estado ~= "resumen" or (t < ESPERA_MESA and not forzar) then return nil end
     return mano
 end
+
+-- para las pruebas
+function apertura.cargaActual() return carga end
+function apertura.estadoActual() return estado end
 
 -- de quien es el sobre del resumen (comprador del directo) o nil
 function apertura.comprador()

@@ -1,5 +1,6 @@
--- INSPECCIONAR: una carta en grande que se gira (clic derecho, doble toque, F
--- o arrastrando a los lados) para ver el dorso de su funda, con una ficha
+-- INSPECCIONAR: una carta en grande que se gira (clic derecho, doble toque o F)
+-- para ver el dorso de su funda, se mueve un poco al arrastrarla y se acerca con
+-- la rueda o pellizcando, con una ficha
 -- para elegir la copia, la funda y el top (lo que quitas vuelve a su caja).
 -- Lo abren la mesa, el armario y el album; lo reutilizaran la carpeta y el gradeo.
 local p = require "datos.paleta"
@@ -21,14 +22,16 @@ local lg = love.graphics
 local inspeccionar = {}
 
 local CW, CH = carta.ANCHO, carta.ALTO
-local E = 4                          -- la carta a x4
+local E = 4                          -- la carta a x4 (con la rueda, de x3 a x6)
+local E_MIN, E_MAX = 3, 6
+local TOPE = 30                      -- lo que se mueve al arrastrarla
 local CX, CY = 170, 176              -- centro de la carta
 local FX, FY, FW = 330, 40, 290      -- la ficha
 -- giro en 5 fotogramas: frente, se estrecha, canto, se ensancha, dorso
 local GIRO = { 1, 0.55, 0.12, 0.55, 1 }
 local PASO = 0.05
 
-local st -- { id, u, cara, giro, pulsado, ultimo, opciones }
+local st -- { id, u, cara, giro, pulsado, ultimo, opciones, e, eObj, mov, pellizco }
 
 local function copia()
     return st and partida.copia(st.id, st.u)
@@ -100,39 +103,48 @@ end
 -- la carta grande, de frente o de dorso (con el giro a medias)
 local function dibujarCarta(def, c)
     local sx, cara, canto = vista()
+    local e, m = st.e, st.mov
+    local x, y = CX + m.x, CY + m.y
+    lg.push()
+    lg.translate(x, y)
+    lg.rotate(m.a)
+    lg.translate(-x, -y)
     -- sombra
     lg.setColor(0, 0, 0, 0.4)
-    lg.rectangle("fill", CX - CW * E * sx / 2 + 4, CY - CH * E / 2 + 6, CW * E * sx, CH * E)
+    lg.rectangle("fill", x - CW * e * sx / 2 + 4, y - CH * e / 2 + 6, CW * e * sx, CH * e)
     if canto then
         local col = c.f and fundasDib.color(c.f) or p.grisclaro
-        muebles.rect(p.negro, CX - 3, CY - CH * E / 2 - 1, 6, CH * E + 2)
-        muebles.rect(col, CX - 2, CY - CH * E / 2, 4, CH * E)
-        muebles.rect(p.blanco, CX - 1, CY - CH * E / 2 + 4, 1, CH * E - 8, 0.5)
+        muebles.rect(p.negro, x - 3, y - CH * e / 2 - 1, 6, CH * e + 2)
+        muebles.rect(col, x - 2, y - CH * e / 2, 4, CH * e)
+        muebles.rect(p.blanco, x - 1, y - CH * e / 2 + 4, 1, CH * e - 8, 0.5)
+        lg.pop()
         return
     end
     if cara then
         -- la de torneo es apaisada: se enseña tumbada
         local rot = def.estilo == "apaisada" and -math.pi / 2 or 0
-        carta.dibujar(def, CX, CY, E * sx, E, rot, true, nil, c.f, { primera = c.p, top = c.t, quieta = true })
+        local h = not st.giro and ui.hoverCarta("insp_carta", x, y, CW * e, CH * e) or nil
+        carta.dibujar(def, x, y, e * sx, e, rot, true, h, c.f, { primera = c.p, top = c.t })
     else
         -- por detras: el dorso de la carta (con funda, su dibujo) y el top encima
         if c.f then
             lg.setColor(1, 1, 1)
-            lg.draw(fundasDib.dorso(c.f), CX, CY, 0, E * sx, E, fundasDib.W / 2, fundasDib.H / 2)
+            lg.draw(fundasDib.dorso(c.f), x, y, 0, e * sx, e, fundasDib.W / 2, fundasDib.H / 2)
         else
-            carta.dibujar(def, CX, CY, E * sx, E, 0, false)
+            carta.dibujar(def, x, y, e * sx, e, 0, false)
         end
         if c.t then
             local col = fundasDib.color(c.t, true)
-            local w, h = (CW + 6) * E * sx, (CH + 7) * E
+            local w, h = (CW + 6) * e * sx, (CH + 7) * e
             lg.setColor(col[1], col[2], col[3], 0.35)
-            lg.rectangle("fill", CX - w / 2, CY - h / 2, w, 2 * E)
+            lg.rectangle("fill", x - w / 2, y - h / 2, w, 2 * e)
             lg.setColor(col[1], col[2], col[3], 0.8)
             lg.setLineWidth(2)
-            lg.rectangle("line", CX - w / 2, CY - h / 2, w, h)
+            lg.rectangle("line", x - w / 2, y - h / 2, w, h)
             lg.setLineWidth(1)
         end
     end
+    lg.pop()
     lg.setShader()
     lg.setColor(1, 1, 1)
 end
@@ -160,12 +172,13 @@ local function dibujar(ancho, alto)
     lg.setColor(0, 0, 0, 0.82)
     lg.rectangle("fill", ui.izq or 0, 0, (ui.der or ancho) - (ui.izq or 0), alto)
 
-    dibujarCarta(def, c)
-    ui.zona("insp_carta", CX - CW * E / 2, CY - CH * E / 2, CW * E, CH * E)
     local _, cara = vista()
     fuentes.texto(cara and "DE FRENTE" or "POR DETRÁS", CX - 80, CY + CH * E / 2 + 10, 1, p.grisclaro, "center", 160)
-    fuentes.texto(ui.tactil and "DOBLE TOQUE O ARRASTRA PARA GIRARLA" or "CLIC DERECHO, F O ARRASTRA PARA GIRARLA",
-        CX - 120, CY + CH * E / 2 + 19, 1, p.gris, "center", 240)
+    fuentes.texto(ui.tactil and "DOBLE TOQUE PARA GIRARLA. PELLIZCA PARA ACERCARLA" or "CLIC DERECHO, F O DOBLE CLIC PARA GIRARLA. RUEDA PARA ACERCARLA",
+        CX - 150, CY + CH * E / 2 + 19, 1, p.gris, "center", 300)
+    dibujarCarta(def, c)
+    local e, m = st.e, st.mov
+    ui.zona("insp_carta", CX + m.x - CW * e / 2, CY + m.y - CH * e / 2, CW * e, CH * e)
 
     -- ficha
     ui.caja(FX, FY, FW, 286)
@@ -257,7 +270,7 @@ local function click(id)
         else
             st.ultimo = ahora
         end
-        st.pulsado = { x = ui.mx }
+        st.pulsado = { x = ui.mx, y = ui.my }
         return
     end
     local paso = tonumber(id:match("^insp_copia_(%-?1)$") or "")
@@ -315,11 +328,22 @@ local function click(id)
     end
 end
 
-local function soltar(x)
-    if st and st.pulsado then
-        if math.abs(x - st.pulsado.x) > 24 then girar() end
-        st.pulsado = nil
-    end
+-- al soltarla vuelve a su sitio con un rebote (en update); arrastrar ya no la gira
+local function soltar()
+    if st then st.pulsado = nil end
+end
+
+-- rueda: acercar o alejar
+local function rueda(y)
+    st.eObj = math.max(E_MIN, math.min(E_MAX, st.eObj + y * 0.5))
+end
+
+-- pellizco con dos dedos (nil al soltar): la escala sigue a la distancia
+local function pellizco(dist)
+    if not dist then st.pellizco = nil return end
+    st.pulsado = nil
+    if not st.pellizco then st.pellizco = { d = dist, e = st.eObj } return end
+    st.eObj = math.max(E_MIN, math.min(E_MAX, st.pellizco.e * dist / math.max(1, st.pellizco.d)))
 end
 
 local function tecla(t)
@@ -329,8 +353,41 @@ local function tecla(t)
     return false
 end
 
+-- la carta cogida sigue al dedo hasta TOPE px y se mece como en la mesa
+-- (cuelga del punto por donde la coges); suelta, vuelve con un rebote
+local function moverCarta(dt)
+    local m = st.mov
+    local x0, y0 = m.x, m.y
+    if st.pulsado then
+        local dx, dy = ui.mx - st.pulsado.x, ui.my - st.pulsado.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d > TOPE then dx, dy = dx * TOPE / d, dy * TOPE / d end
+        local k = math.min(1, dt * 14)
+        m.x, m.y = fx.lerp(m.x, dx, k), fx.lerp(m.y, dy, k)
+        m.vx, m.vy = (m.x - x0) / math.max(dt, 1e-3), (m.y - y0) / math.max(dt, 1e-3)
+    else
+        local K, C = 260, 13
+        m.vx = m.vx + (-K * m.x - C * m.vx) * dt
+        m.vy = m.vy + (-K * m.y - C * m.vy) * dt
+        m.x, m.y = m.x + m.vx * dt, m.y + m.vy * dt
+        if math.abs(m.x) + math.abs(m.y) < 0.05 and math.abs(m.vx) + math.abs(m.vy) < 0.5 then m.x, m.y, m.vx, m.vy = 0, 0, 0, 0 end
+    end
+    -- brazo: del punto cogido al centro de la carta (sin coger, desde arriba)
+    local rx, ry = 0, 30
+    if st.pulsado then rx, ry = CX - st.pulsado.x, CY - st.pulsado.y end
+    local largo = math.max(8, math.sqrt(rx * rx + ry * ry))
+    local par = (ry * m.vx - rx * m.vy) / largo * 20
+    local G, tope, K, C = 0.006, 0.3, 120, 7
+    m.w = m.w + (G * par - K * m.a - C * m.w) * dt
+    m.a = math.max(-tope, math.min(tope, m.a + m.w * dt))
+end
+
 function inspeccionar.update(dt)
-    if not st or not st.giro then return end
+    if not st then return end
+    st.e = fx.lerp(st.e, st.eObj, math.min(1, dt * 12))
+    if math.abs(st.e - st.eObj) < 0.01 then st.e = st.eObj end
+    moverCarta(dt)
+    if not st.giro then return end
     st.giro.t = st.giro.t + dt
     if st.giro.t >= #GIRO * PASO then
         st.cara = not st.giro.desde
@@ -347,8 +404,9 @@ end
 function inspeccionar.abrir(id, u, opc)
     if partida.copias(id) == 0 then return end
     if not u or not partida.copia(id, u) then u = partida.lista(id)[1].u end
-    st = { id = id, u = u, cara = true, opciones = opc or {} }
-    ui.overlay = { dibujar = dibujar, click = click, derecho = girar, soltar = soltar, tecla = tecla, inspeccionar = true }
+    st = { id = id, u = u, cara = true, opciones = opc or {}, e = E, eObj = E, mov = { x = 0, y = 0, vx = 0, vy = 0, a = 0, w = 0 } }
+    ui.overlay = { dibujar = dibujar, click = click, derecho = girar, soltar = soltar, tecla = tecla, inspeccionar = true,
+                   rueda = rueda, pellizco = pellizco }
     sonido.tocar("encima", 1.2)
 end
 
