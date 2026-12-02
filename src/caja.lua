@@ -92,20 +92,12 @@ local function enGema(g, u, v)
     return not g.mini and v < g.LABIO and rombo(u, v, (g.W - 1) / 2, g.LABIO) <= 4
 end
 
--- en que piezas va cada pixel: la caja cerrada, la tapa sola, y la abierta
--- en dos capas (fondo por detras de los sobres, frente por delante)
+-- en que piezas va cada pixel: la caja cerrada o el cuerpo de la abierta
 local function pieza(g, modo, f, a, b)
     if not f then return false end
     if modo == "cerrada" then return true end
-    if modo == "tapa" then
-        return f == "top" or (f == "front" and b < g.LABIO and not enGema(g, a, b)) or (f == "side" and b < labio(g, a))
-    end
     -- el cuerpo de la abierta: lo que queda debajo de la tapa (con la gema entera)
-    if modo == "cuerpo" then
-        return (f == "front" and (b >= g.LABIO or enGema(g, a, b))) or (f == "side" and b >= labio(g, a))
-    end
-    if modo == "fondo" then return f == "top" and b < g.T - 1 end
-    return f ~= "top" or b == g.T - 1
+    return (f == "front" and (b >= g.LABIO or enGema(g, a, b))) or (f == "side" and b >= labio(g, a))
 end
 
 
@@ -130,33 +122,19 @@ local function colorPixel(g, t, modo, f, u, v, x, y)
     local c = t.colores
     local base = c.base
     local osc = (base[1] * 0.3 + base[2] * 0.59 + base[3] * 0.11) < 0.15
-    local abierta = modo == "fondo" or modo == "frente"
     local col
     local brillo = true
     if f == "top" then
-        if modo == "fondo" then
-            brillo = false
-            if u == 0 or u == g.W - 1 or v == 0 then
-                col = claro(base, 0.3)
-            elseif v <= g.T / 2 - 2 then
-                col = osc and claro(base, 0.06) or oscuro(base, 0.5)
-            else
-                col = osc and oscuro(base, 0.7) or oscuro(base, 0.3)
-            end
-        elseif abierta then
-            col = claro(base, 0.42)
-        else
-            col = dibujoTapa(c, u, v, g.W, g.T)
-            if v == 0 then col = claro(base, 0.3) end
-            if v == g.T - 1 then col = claro(base, 0.42) end
-        end
+        col = dibujoTapa(c, u, v, g.W, g.T)
+        if v == 0 then col = claro(base, 0.3) end
+        if v == g.T - 1 then col = claro(base, 0.42) end
     elseif f == "front" then
         local raya = (u + v) % 8 < 2
         col = raya and c.rayas or base
         if v == 0 then col = claro(base, 0.35) end
         if modo == "cuerpo" and v == g.LABIO then
             col = claro(base, 0.4)
-        elseif not abierta and v == g.LABIO then
+        elseif v == g.LABIO then
             col = osc and claro(base, 0.12) or oscuro(base, 0.45)
         end
         if g.mini then
@@ -213,31 +191,18 @@ local function pintar(g, t, modo)
             end
         end
     end
-    -- contorno negro de 1 pixel: el de la tapa es el suyo; el de las capas de
-    -- la abierta es el de la caja entera, repartido segun a quien toca
-    local propia = modo == "tapa" or modo == "cuerpo"
-    local forma = propia and suya or dentro
+    -- contorno negro de 1 pixel: el del cuerpo es el suyo; el de la cerrada, el
+    -- de la caja entera
+    local forma = modo == "cuerpo" and suya or dentro
     for y = 0, g.CH - 1 do
         for x = 0, g.CW - 1 do
             if not forma[idx(x, y)] then
-                local toca, tocaSuya = false, false
+                local toca = false
                 for _, o in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
                     local nx, ny = x + o[1], y + o[2]
-                    if nx >= 0 and ny >= 0 and nx < g.CW and ny < g.CH then
-                        if forma[idx(nx, ny)] then toca = true end
-                        if suya[idx(nx, ny)] then tocaSuya = true end
-                    end
+                    if nx >= 0 and ny >= 0 and nx < g.CW and ny < g.CH and forma[idx(nx, ny)] then toca = true end
                 end
-                local vale = toca and (modo == "cerrada" or propia or tocaSuya)
-                -- en el fondo solo lo que no toca al frente
-                if vale and modo == "fondo" then
-                    for _, o in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-                        local nx, ny = x + o[1], y + o[2]
-                        local f, u, v = cara(g, nx, ny)
-                        if pieza(g, "frente", f, u, v) then vale = false end
-                    end
-                end
-                if vale then d:setPixel(x, y, p.negro[1], p.negro[2], p.negro[3], 1) end
+                if toca then d:setPixel(x, y, p.negro[1], p.negro[2], p.negro[3], 1) end
             end
         end
     end
@@ -300,7 +265,6 @@ function caja.preparar()
         GRANDE.letrasFrente = mascara(nombre, GRANDE.W)
         sprites[t.id] = {
             cerrada = pintar(GRANDE, t, "cerrada"),
-            tapa = pintar(GRANDE, t, "tapa"),
             mini = pintar(MINI, t, "cerrada"),
             mini1 = pintarSobreMini(t),
             cartel = pintarCartel(t, GRANDE.W, EXPO.cartel),
@@ -397,13 +361,6 @@ function caja.dibujar(tipoId, x, y, e, o)
     dibujarExpositor(tipoId, s, g, o)
     lg.pop()
     lg.setColor(1, 1, 1)
-end
-
--- la tapa sola, centrada en (x, y)
-local TAPA_X, TAPA_Y = GRANDE.CW / 2, GRANDE.HEAD + 1 + (GRANDE.T + GRANDE.LABIO) / 2
-function caja.tapa(tipoId, x, y, e, rot)
-    lg.setColor(1, 1, 1)
-    lg.draw(spritesDe(tipoId).tapa, x, y, rot or 0, e, e, TAPA_X, TAPA_Y)
 end
 
 -- animacion de abrir: a = { tipo, t, x0, y0, x1, y1 (esquina), e1 }

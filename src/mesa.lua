@@ -87,7 +87,6 @@ local mano
 local vuelos = {}
 -- donde empezo el click: solo mantener sobre el tapete carga el sobre
 local pulsadoEnTapete = false
-local mesaSel      -- copia de la mesa elegida (u)
 local zMesa = 0
 -- donde se pulso el sobre del tapete: si se arrastra, se coge (para guardarlo)
 local pulsoSobre
@@ -258,14 +257,6 @@ local function entradaMesa(u)
     end
 end
 
-local function cobrar(ganado, x, y)
-    if ganado <= 0 then return end
-    sonido.tocar("moneda")
-    fx.texto(x, y - 10, "+" .. ui.dinero(ganado), p.amarillo)
-    fx.explosion(x, y, p.amarillo, 10 + math.min(40, math.floor(ganado / 20)), 90)
-    partida.guardar()
-end
-
 local function sinFundas(x, y)
     sonido.tocar("latido")
     fx.texto(x, y - 10, "SIN FUNDAS: CÓMPRALAS EN LA TIENDA", p.rojo)
@@ -319,6 +310,33 @@ local function haySueltos()
     return partida.sueltos.fundas > 0 or partida.sueltos.tops > 0
 end
 
+-- el resumen se queda un momento y las cartas pasan a estar sueltas en la mesa
+-- forzar: ya (se abre otra cosa o se sale de la mesa a mitad de resumen)
+local function entregarResumen(forzar)
+    local listas = apertura.cartasListas(forzar)
+    if not listas then return end
+    if zonas.activas() then
+        -- en directo: las tuyas al taco o a hits; las de un comprador, a su hueco
+        local pe = apertura.comprador()
+        if pe then zonas.recibirComprador(pe, listas) else zonas.recibir(listas) end
+        apertura.recoger(true)
+        partida.guardar()
+        return
+    end
+    for _, c in ipairs(listas) do
+        local s = c.copia and partida.aLaMesa(c.def.id, c.copia, true)
+        if s then
+            zMesa = zMesa + 1
+            s.x, s.y, s.r, s.z, s.e = c.x, c.y, 0, zMesa, c.escala
+            s.nueva = c.nueva or nil
+            s.brillo = c.brillo
+        end
+    end
+    apertura.recoger()
+    partida.guardar()
+end
+mesa.entregarResumen = entregarResumen
+
 -- empezar a abrir un sobre de este tipo, llegando desde (x, y)
 -- deCaja: el sobre sale de la caja abierta, no de los guardados
 local function soltarSobre(tipoId, x, y, a, escala, deCaja, ed)
@@ -331,9 +349,9 @@ local function soltarSobre(tipoId, x, y, a, escala, deCaja, ed)
     end
     if not tipo then return false end
     -- lo que habia en la mesa vuelve solo al armario
+    entregarResumen(true)
     apertura.recoger()
     partida.recogerMesa(true)
-    mesaSel = nil
     partida.guardar()
     sonido.tocar("giro")
     fx.sacudir(2)
@@ -348,9 +366,9 @@ local function soltarPromo(m)
     local defs
     if m.deMesa then defs = partida.abrirPromoMesa(m.deMesa) else defs = partida.sacarPromoSobre(m.promo, m.tipoReal) end
     if not defs then return false end
+    entregarResumen(true)
     apertura.recoger()
     partida.recogerMesa(true)
-    mesaSel = nil
     partida.guardar()
     sonido.tocar("giro")
     fx.sacudir(2)
@@ -401,12 +419,12 @@ function mesa.recoger()
     if apertura.activa() or animCaja then return false end
     if not haySueltasMesa() and not hayAbanico() and not haySueltos() and #partida.promoMesa == 0 then return false end
     -- los sobres del abanico vuelven con los guardados y lo suelto a su caja
-    if hayAbanico() then partida.cerrarCajaAbierta() end
+    -- lo de un comprador del directo no se guarda hasta acabarlo o cortar el directo
+    if hayAbanico() and not partida.cajaAbierta.comprador then partida.cerrarCajaAbierta() end
     partida.guardarPromoMesa()
     partida.guardarSueltos("fundas")
     partida.guardarSueltos("tops")
     partida.recogerMesa(true)
-    mesaSel = nil
     sonido.tocar("giro")
     fx.texto(TAPETE.x + TAPETE.w / 2, TAPETE.y + TAPETE.h / 2, "AL ARMARIO", p.lima)
     partida.guardar()
@@ -695,7 +713,8 @@ local function dibujarCaja()
         if not bloqueada and not animCaja and quedan > 0 then ui.zona(zid, izq - ancho - 1, top - 10, ancho, BALDA - top + 12) end
         if ui.encima == zid and not mano then
             ui.tooltip(pila.prod.nombre .. " " .. sets[tipo.set].nombre:upper(), p.amarillo,
-                { { quedan .. " SIN ABRIR" }, { "Arrástrala al tapete para abrirla", p.grisclaro }, { "Tócala para sacar sus sobres", p.grisclaro } })
+                { { quedan .. " SIN ABRIR" }, { "Arrástrala al tapete para abrirla", p.grisclaro },
+                  pid == "caja" and { "Tócala para sacar sus sobres", p.grisclaro } or nil })
         end
     end
     -- chip para sacar los sobres de lo tocado (se va solo)
@@ -797,9 +816,8 @@ local function dibujarTapete()
         local cad
         if quedanSobres() == 0 then
             cad = "SIN SOBRES: CÓMPRALOS EN LA TIENDA"
-            if not conZonas then ui.boton("mesa_recoger", "RECOGER MESA", T.x + T.w - 92, T.y + T.h - 22, 84, 16, p.azul) end
         elseif conZonas then
-            -- en directo lo del taco y los hits se queda hasta RECOGER MESA
+            -- en directo lo del taco y los hits se queda (el taco se arrastra al armario)
             cad = love.system.getOS() == "Android" and "ARRASTRA OTRO SOBRE" or "ARRASTRA OTRO SOBRE O PULSA ESPACIO"
         elseif love.system.getOS() == "Android" then
             cad = "ARRASTRA OTRO SOBRE: LO DE LA MESA SE GUARDA SOLO"
@@ -822,18 +840,6 @@ local function dibujarTapete()
             fuentes.texto("CÓMPRALOS EN LA TIENDA", cx, cy + 16, 1, p.verde, "center", T.w)
         end
     end
-    -- con un abanico o algo suelto, RECOGER MESA lo guarda todo
-    if not conZonas and not animCaja and not apertura.activa() and (hayAbanico() or haySueltos()) and not (#partida.mesa > 0 and quedanSobres() == 0) then
-        ui.boton("mesa_recoger", "RECOGER MESA", T.x + T.w - 92, T.y + T.h - 22, 84, 16, p.azul)
-    end
-end
-
--- con las zonas del directo, RECOGER MESA va encima de los hits (si hay algo que recoger)
-local function botonRecogerZonas()
-    if not zonas.activas() or animCaja or apertura.bloqueada() then return end
-    if not haySueltasMesa() and not hayAbanico() and not haySueltos() and #partida.promoMesa == 0 then return end
-    local x, y, w, h = zonas.sitioRecoger()
-    ui.boton("mesa_recoger", "RECOGER MESA", x, y, w, h, p.azul)
 end
 
 local function dibujarCopias()
@@ -860,10 +866,6 @@ local function dibujarCopias()
                 lg.rectangle("fill", s.x - w / 2, s.y - h / 2, w, h)
                 lg.setColor(1, 1, 1)
             else
-                if mesaSel == s.u then
-                    lg.setColor(p.amarillo)
-                    lg.rectangle("line", s.x - w / 2 - 2.5, s.y - h / 2 - 2.5, w + 5, h + 5)
-                end
                 if s.brillo then fx.aura(s.x, s.y, p.cian, w, s.brillo * 0.6) end
                 carta.dibujar(def, s.x, s.y, e, e, s.r or 0, true, ui.hoverCarta(zid, s.x, s.y, w, h), c.f, { primera = c.p, top = c.t })
                 ui.zona(zid, s.x - w / 2, s.y - h / 2, w, h)
@@ -883,44 +885,6 @@ local function dibujarCopias()
             end
         end
     end
-end
-
--- botones de la copia elegida, debajo (o encima) de ella
-local function botonesCopia()
-    local s = mesaSel and entradaMesa(mesaSel)
-    if not s or apertura.bloqueada() then
-        mesaSel = nil
-        return
-    end
-    local c = partida.copia(s.id, s.u)
-    if not c then
-        mesaSel = nil
-        return
-    end
-    -- en el movil los botones son mas grandes
-    local w = ui.tactil and 90 or 76
-    local bh, paso = 12, 14
-    if ui.tactil then bh, paso = 17, 20 end
-    local n = 2 + (desbloqueos.hay("fundas") and 1 or 0) + (desbloqueos.hay("tops") and 1 or 0)
-    local e = escalaDe(s)
-    local x = math.max(TAPETE.x + 2, math.min(TAPETE.x + TAPETE.w - w - 2, s.x - w / 2))
-    local y = s.y + CH * e / 2 + 4
-    if y + n * paso > TAPETE.y + TAPETE.h then y = s.y - CH * e / 2 - n * paso - 4 end
-    y = math.max(TAPETE.y + 2, y)
-    -- fundas y tops solo cuando ya han salido
-    local by = y
-    if desbloqueos.hay("fundas") then
-        ui.boton("mesa_funda", c.f and "QUITAR FUNDA" or "ENFUNDAR", x, by, w, bh, c.f and p.gris or p.verdeosc)
-        by = by + paso
-    end
-    ui.boton("mesa_vender", "VENDER +" .. ui.dinero(mercado.ventaRapida(s.id, c.p)), x, by, w, bh,
-        partida.copias(s.id) == 1 and p.rojo or p.naranja)
-    by = by + paso
-    if desbloqueos.hay("tops") then
-        ui.boton("mesa_top", c.t and "QUITAR TOP" or "PONER TOP", x, by, w, bh, c.t and p.gris or p.azul, c.t or partida.topsLibres > 0)
-        by = by + paso
-    end
-    ui.boton("mesa_guardar", "AL ARMARIO", x, by, w, bh, p.azul)
 end
 
 local function dibujarMano()
@@ -1024,7 +988,7 @@ local function dibujarAbanico(c, quedan)
         ui.zona("caja_abierta", ABANICO.x - 52, ABANICO.y - 4, 104, 42)
         if ui.encima == "caja_abierta" and not mano then
             ui.tooltip((productos[c.prod] and productos[c.prod].nombre or "") .. " abierta", p.amarillo,
-                { { "Quedan " .. quedan .. " sobres" }, { "Arrastra uno al tapete", p.grisclaro }, { "RECOGER MESA los guarda", p.grisclaro } })
+                { { "Quedan " .. quedan .. " sobres" }, { "Arrastra uno al tapete", p.grisclaro }, { "Suelta uno en la caja para guardarlos", p.grisclaro } })
         end
     end
 end
@@ -1160,9 +1124,7 @@ function mesa.dibujar()
         dibujarPromoVolando()
     end
     zonas.ocupado = mano ~= nil
-    botonRecogerZonas()
     zonas.dibujarEncima()
-    botonesCopia()
     -- el sobre del tapete aun se puede guardar sin abrir
     if apertura.cancelable() and not mano then
         local cx, cy = apertura.centro()
@@ -1221,29 +1183,7 @@ function mesa.update(dt)
         end
     end
 
-    -- el resumen se queda un momento y las cartas pasan a estar sueltas en la mesa
-    local listas = apertura.cartasListas()
-    if listas and zonas.activas() then
-        -- en directo: las tuyas al taco o a hits; las de un comprador, a su hueco
-        local pe = apertura.comprador()
-        if pe then zonas.recibirComprador(pe, listas) else zonas.recibir(listas) end
-        apertura.recoger(true)
-        partida.guardar()
-        listas = nil
-    end
-    if listas then
-        for _, c in ipairs(listas) do
-            local s = c.copia and partida.aLaMesa(c.def.id, c.copia, true)
-            if s then
-                zMesa = zMesa + 1
-                s.x, s.y, s.r, s.z, s.e = c.x, c.y, 0, zMesa, c.escala
-                s.nueva = c.nueva or nil
-                s.brillo = c.brillo
-            end
-        end
-        apertura.recoger()
-        partida.guardar()
-    end
+    entregarResumen()
     -- las que llegan con otro tamaño se ajustan, y el brillo de la funda se apaga
     for _, s in ipairs(partida.mesa) do
         if s.ra then
@@ -1345,10 +1285,6 @@ function mesa.presionar(id, x, y)
     end
     if id ~= "mesa_sacar" then chipCaja = nil end
     if id == "mesa_cancelar" then return mesa.cancelar() or true end
-    if id == "mesa_recoger" then
-        mesa.recoger()
-        return true
-    end
     if id == "mesa_sacar" then
         if chipCaja then sacarDeCajaCerrada(chipCaja.prod, chipCaja.tipo) end
         return true
@@ -1448,7 +1384,6 @@ function mesa.presionar(id, x, y)
     end
     if dentro(TAPETE, x, y) then
         pulsadoEnTapete = true
-        mesaSel = nil
         if apertura.sobreEn(x, y) then pulsoSobre = { x = x, y = y } end
         if apertura.activa() and not apertura.enResumen() then apertura.pulsar() end
         return true
@@ -1556,7 +1491,10 @@ function mesa.soltar(x, y)
             return
         end
         -- el de la caja abierta soltado en la caja de carton: se guardan todos
-        if m.deCaja and dentro(CAJA, x, y) and partida.cajaAbierta then
+        local deComprador = partida.cajaAbierta and partida.cajaAbierta.comprador
+        if m.deCaja and dentro(CAJA, x, y) and deComprador then
+            fx.texto(x, y - 10, "ANTES ACABA LO DE " .. deComprador:upper(), p.naranja)
+        elseif m.deCaja and dentro(CAJA, x, y) and partida.cajaAbierta then
             local n = partida.cerrarCajaAbierta()
             sonido.tocar("giro")
             fx.texto(x, y - 10, "+" .. n .. " SOBRES GUARDADOS", p.lima)
@@ -1569,9 +1507,9 @@ function mesa.soltar(x, y)
         table.insert(vuelos, { tipo = m.tipo, x0 = m.x, y0 = m.y + sobre.ALTO * m.escala / 2, x1 = m.hx, y1 = m.hy,
                                e0 = m.escala, a = m.a, t = 0 })
     elseif m.cosa == "cajabox" then
-        -- tocada sin arrastrar: sale el chip para sacar sus sobres
+        -- tocada sin arrastrar: sale el chip para sacar sus sobres (solo las cajas)
         if not m.movida then
-            chipCaja = { prod = m.prod, tipo = m.tipo, t = 3 }
+            if m.prod == "caja" then chipCaja = { prod = m.prod, tipo = m.tipo, t = 3 } end
             return
         end
         -- lo comprado por alguien del directo se acaba antes de abrir otra cosa
@@ -1583,9 +1521,9 @@ function mesa.soltar(x, y)
         local pe = not deOtro and directo.compradorDe(m.prod, m.tipo)
         if not deOtro and dentro(TAPETE, x, y) and not apertura.bloqueada() and not animCaja
             and partida.abrirProd(m.prod, sobres[m.tipo], nil, pe and pe.nombre or nil) then
+            entregarResumen(true)
             apertura.recoger()
             partida.recogerMesa(true)
-            mesaSel = nil
             -- la promo del blister o del tin se queda en la mesa (para enfundarla...)
             local r, promoU = partida.promoReciente, nil
             if r then
@@ -1630,13 +1568,7 @@ function mesa.soltar(x, y)
             if hacer(c.copia, x, y, m.id) then c.brillo = 1 end
             return
         end
-        -- un hit o la de arriba del taco
-        local cz = zonas.copiaEn(x, y)
-        if cz then
-            hacer(cz, x, y, m.id)
-            return
-        end
-        -- la copia de la mesa de mas arriba en ese punto
+        -- la copia suelta de mas arriba en ese punto (se pintan encima de las zonas)
         local s
         for _, e in ipairs(partida.mesa) do
             local w, h = CW * escalaDe(e) / 2, CH * escalaDe(e) / 2
@@ -1645,7 +1577,11 @@ function mesa.soltar(x, y)
         if s then
             local copia = partida.copia(s.id, s.u)
             if copia and hacer(copia, x, y, m.id) then s.brillo = 1 end
+            return
         end
+        -- un hit o la de arriba del taco
+        local cz = zonas.copiaEn(x, y)
+        if cz then hacer(cz, x, y, m.id) end
     elseif m.cosa == "copia" then
         local s = entradaMesa(m.u)
         if not s then return end
@@ -1664,7 +1600,6 @@ function mesa.soltar(x, y)
                 end
                 sonido.tocar("giro")
                 fx.texto(x, y - 10, "TACO AL ARMARIO (" .. n .. ")", p.lima)
-                mesaSel = nil
                 partida.guardar()
             else
                 zonas.soltarPila(m.x, m.y, m.a)
@@ -1673,7 +1608,6 @@ function mesa.soltar(x, y)
             return
         end
         if not m.movida then
-            mesaSel = nil
             inspeccionar.abrir(s.id, s.u, { alArmario = function()
                 if partida.guardarDeMesa(s.u) then
                     sonido.tocar("giro")
@@ -1706,7 +1640,6 @@ function mesa.soltar(x, y)
             end
             sonido.tocar("giro")
             fx.texto(x, y - 10, (grupo == "hits" and "HITS" or "TACO") .. " AL ARMARIO (" .. n .. ")", p.lima)
-            mesaSel = nil
             partida.guardar()
             return
         end
@@ -1756,11 +1689,15 @@ function mesa.click(id)
         local pos = 1
         for i, x in ipairs(l) do if x == disenoCajita(esTop) then pos = i end end
         partida.cajitas[k] = l[(pos - 1 + tonumber(paso)) % #l + 1]
+        partida.guardar()
         return
     end
     k = (id or ""):match("^mesa_cajitanom_([ft])$")
     if k then
-        fundario.elegir(k == "t", disenoCajita(k == "t"), function(nuevo) partida.cajitas[k] = nuevo end)
+        fundario.elegir(k == "t", disenoCajita(k == "t"), function(nuevo)
+            partida.cajitas[k] = nuevo
+            partida.guardar()
+        end)
         return
     end
     d = id and id:match("^mesa_filtro_(%-?1)$")
@@ -1771,44 +1708,6 @@ function mesa.click(id)
         filtro = ops[math.max(1, math.min(#ops, pos + tonumber(d)))]
         paginaTablero = 1
         return
-    end
-    local s = mesaSel and entradaMesa(mesaSel)
-    if not s then return end
-    local c = partida.copia(s.id, s.u)
-    if not c then return end
-    if id == "mesa_guardar" then
-        if partida.guardarDeMesa(s.u) then
-            mesaSel = nil
-            sonido.tocar("giro")
-            partida.guardar()
-        end
-    elseif id == "mesa_funda" then
-        if c.f then
-            partida.desenfundarCopia(c)
-            partida.guardar()
-        elseif enfundarCopia(c, ui.mx, ui.my) then
-            s.brillo = 1
-        end
-    elseif id == "mesa_top" then
-        if c.t then
-            partida.quitarTop(c)
-        elseif partida.ponerTop(c) then
-            s.brillo = 1
-            brilloFunda(ui.mx, ui.my)
-            avisoRayar(c, ui.mx, ui.my)
-        end
-        partida.guardar()
-    elseif id == "mesa_vender" then
-        local def = partida.carta(s.id)
-        local x, y = ui.mx, ui.my
-        local function hacer() cobrar(partida.venderCopias(s.id, { s.u }), x, y) end
-        if partida.copias(s.id) == 1 then
-            ui.confirmar("¿VENDER LA ÚLTIMA?", { "ES TU ÚNICA COPIA DE " .. rarezas.nombre(def):upper(), "DESAPARECERÁ DEL ÁLBUM" },
-                "SÍ, VENDERLA", hacer)
-        else
-            hacer()
-        end
-        mesaSel = nil
     end
 end
 
@@ -1851,7 +1750,7 @@ end
 
 -- al empezar o cargar otra partida
 function mesa.reiniciar()
-    mano, mesaSel, animCaja = nil, nil, nil
+    mano, animCaja = nil, nil
     pulsoSobre, chipCaja = nil, nil
     paginaTablero = 1
     filtro = "todo"
