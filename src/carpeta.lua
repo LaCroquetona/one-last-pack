@@ -53,7 +53,10 @@ function carpeta.cerrar()
 end
 
 function carpeta.reiniciar()
+    if editando then love.keyboard.setTextInput(false) end
     abierta, editando = nil, nil
+    pliego = 1
+    bandeja = { pagina = 1, set = 0, rareza = 0, sin = false }
 end
 
 -- de pie en la balda (mismo tamaño que un album): tapa, nombre de lado y cuantas lleva
@@ -101,7 +104,8 @@ function carpeta.hueco(x, y, encima)
 end
 
 -- las cartas de abajo, con los filtros
-local function listaBandeja()
+-- se recalcula solo si cambia la partida, el dia o el filtro (partida.memo)
+local function calcularBandeja()
     local salidos = mercado.setsSalidos()
     local set = bandeja.set > 0 and salidos[bandeja.set] and salidos[bandeja.set].id or nil
     local enAlguna = {}
@@ -119,6 +123,10 @@ local function listaBandeja()
     end
     table.sort(lista, function(a, b) return a.id < b.id end)
     return lista
+end
+
+local function listaBandeja()
+    return (partida.memo("bandeja:" .. bandeja.set .. ":" .. bandeja.rareza .. ":" .. tostring(bandeja.sin), calcularBandeja))
 end
 
 local function pintarBolsillo(k, slot, bx, by, encima)
@@ -335,6 +343,11 @@ function carpeta.acabarNombre()
     editando = nil
     love.keyboard.setTextInput(false)
     partida.guardar()
+end
+
+-- se pulsa otra cosa (o se cambia de pantalla) escribiendo el nombre: se acaba
+function carpeta.soltarTexto(id)
+    if editando and id ~= "kp_escribir" and id ~= "kp_nombreok" then carpeta.acabarNombre() end
 end
 
 function carpeta.texto(t)

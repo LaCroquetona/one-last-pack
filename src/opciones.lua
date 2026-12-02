@@ -139,6 +139,11 @@ local function acabarCanal()
     guardar()
 end
 
+-- se pulsa otra cosa (o se cambia de pantalla) escribiendo el canal de Twitch: se acaba
+function opciones.soltarTexto(id)
+    if editando and id ~= "opc_canal" and id ~= "opc_canalok" then acabarCanal() end
+end
+
 function opciones.texto(t)
     if not editando then return false end
     for _, cp in utf8.codes(t) do

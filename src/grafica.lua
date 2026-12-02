@@ -32,9 +32,10 @@ end
 -- 0 o nil = sin dato); volumen (opcional, misma longitud); rango (ultimos n puntos);
 -- dia0 (dia del primer dato); marcas[dia] = true; formato (numero -> texto)
 function grafica.dibujar(o)
-    local base = o.series[1].datos
+    -- sin datos (una carta sin historial) no se pinta nada
+    local base = o.series[1] and o.series[1].datos
+    if not base or #base == 0 then return end
     local n = #base
-    if n == 0 then return end
     local i0 = math.max(1, n - (o.rango or n) + 1)
     local x, y, w, h = o.x, o.y, o.w, o.h
     local altoVol = o.volumen and math.floor(h * 0.22) or 0

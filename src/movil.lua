@@ -608,7 +608,7 @@ local function appMercado()
             chip(fase, x + 30, y + 14, color)
             if salido then
                 local enTienda = mercado.enTienda(tipo)
-                local texto = enTienda and ("TIENDA " .. ui.dinero(tipo.precio)) or "SOLO REVENTA"
+                local texto = enTienda and ("TIENDA " .. ui.dinero(enTienda)) or "SOLO REVENTA"
                 fuentes.texto(texto, x + 30, y + 28, 1, p.grisclaro)
                 local precio = mercado.sellado(tipo, true)
                 if precio then
@@ -835,8 +835,9 @@ local function appSet()
     chip(fase, x + w - fuentes.ancho(fase) - 6, y + 1, color)
     y = y + 16
 
-    if mercado.enTienda(tipo) then
-        fuentes.texto("EN TIENDA " .. ui.dinero(tipo.precio) .. "  QUEDAN " .. mercado.stock(tipo), x, y, 1, p.verde)
+    local precioTienda = mercado.enTienda(tipo)
+    if precioTienda then
+        fuentes.texto("EN TIENDA " .. ui.dinero(precioTienda) .. "  QUEDAN " .. mercado.stock(tipo), x, y, 1, p.verde)
     else
         fuentes.texto("NO HAY EN TIENDAS: SOLO REVENTA", x, y, 1, p.grisclaro)
     end
@@ -1493,13 +1494,14 @@ end
 
 -- notificaciones
 
+-- que avisos se han visto este frame ("todos" con el movil en la mano, "uno"
+-- el pequeño de la esquina): el tiempo corre en movil.update (con la pantalla
+-- en negro no se gastan)
+local avisosVistos
+
 local function dibujarAvisos()
     local y = PANT.y + BARRA + 2
-    local dt = love.timer.getDelta()
-    for i = #avisos, 1, -1 do
-        avisos[i].t = avisos[i].t + dt
-        if avisos[i].t > 4.5 then table.remove(avisos, i) end
-    end
+    avisosVistos = "todos"
     lg.setScissor(PANT.x, PANT.y + BARRA + mano.dy, PANT.w, PANT.h - BARRA - INICIO)
     for i, a in ipairs(avisos) do
         if i > 3 then break end
@@ -1523,12 +1525,8 @@ end
 -- aviso pequeño arriba a la derecha cuando no tienes el movil en la mano
 function movil.dibujarToast()
     local a = avisos[1]
-    if not a then return end
-    a.t = a.t + love.timer.getDelta()
-    if a.t > 4.5 then
-        table.remove(avisos, 1)
-        return
-    end
+    if not a or a.t > 4.5 then return end
+    avisosVistos = avisosVistos or "uno"
     local w = 230
     local _, lineas = fuentes.envolver(a.texto, w - 16)
     local alto = #lineas * fuentes.linea() + 8
@@ -1573,6 +1571,16 @@ local function animarMano(dt)
 end
 
 function movil.update(dt)
+    if avisosVistos == "todos" then
+        for i = #avisos, 1, -1 do
+            avisos[i].t = avisos[i].t + dt
+            if avisos[i].t > 4.5 then table.remove(avisos, i) end
+        end
+    elseif avisosVistos == "uno" and avisos[1] then
+        avisos[1].t = avisos[1].t + dt
+        if avisos[1].t > 4.5 then table.remove(avisos, 1) end
+    end
+    avisosVistos = nil
     animarMano(dt)
     if abriendo then
         abriendo.t = abriendo.t + dt
@@ -1727,6 +1735,12 @@ local function cobro(total, texto)
     partida.guardar()
 end
 
+-- vender algo apartado: antes se pregunta
+local function venderSiApartado(clase, tipoId, primera, n, vender)
+    if not partida.vendeApartados(clase, tipoId, primera, n) then return vender() end
+    ui.confirmar("ESTE PRODUCTO ESTABA APARTADO", { "LO TENÍAS APARTADO EN EL ARMARIO", "¿VENDERLO IGUAL?" }, "SÍ, VENDER", vender)
+end
+
 function movil.click(id)
     if id == "saltarEnvio" then
         terminarEnvio()
@@ -1800,7 +1814,7 @@ function movil.click(id)
     elseif id:match("^m_vpr_") then
         cobro(partida.venderPromoSobre(id:sub(7), sobres[setVista]) or 0, "SOBRECITO PROMO VENDIDO")
     elseif id == "m_vtorneo" then
-        cobro(partida.venderTorneo(sobres[setVista]) or 0, "SOBRE DE TORNEO VENDIDO")
+        cobro(partida.venderPromoSobre("torneo", sobres[setVista]) or 0, "SOBRE DE TORNEO VENDIDO")
     elseif id:match("^m_fp_") then
         local pid, ed = id:match("^m_fp_(.+)_(%w)$")
         fichaProd = { pid = pid, primera = ed == "1" }
@@ -1838,25 +1852,21 @@ function movil.click(id)
             local que = o.cosa.que == "carta" and rarezas.nombre(mercado.carta(o.cosa.id)):upper() or textoCosa(o.cosa)
             notificar(que .. " DE " .. o.vendedor.nombre .. ": -" .. ui.dinero(pagado), p.amarillo)
         end
-    elseif id:match("^m_comprar") then
-        local tipo = sobres[setVista]
-        local pagado = partida.comprarReventa(tipo, id:sub(-1) == "1")
-        if pagado then
-            sonido.tocar("moneda")
-            notificar("SOBRE COMPRADO: -" .. ui.dinero(pagado), p.amarillo)
-            partida.guardar()
-        end
     elseif id:match("^m_vp_") then
         local tipo = sobres[setVista]
         local pid, ed = id:match("^m_vp_(.+)_(%w)$")
         local prod = productos[pid]
-        cobro(partida.venderProd(prod, tipo, ed == "1") or 0, prod.nombre .. " VENDIDA")
+        venderSiApartado(pid == "caja" and "c" or pid, tipo.id, ed == "1", 1, function()
+            cobro(partida.venderProd(prod, tipo, ed == "1") or 0, prod.nombre .. " VENDIDA")
+        end)
     elseif id:match("^m_vender") then
         local tipo = sobres[setVista]
         local primera = id:sub(-1) == "1"
         local todos = id:sub(9, 9) == "T"
         local n = todos and partida.sobres(tipo.id, primera) or 1
-        cobro(partida.venderSobres(tipo, n, primera), n == 1 and "SOBRE VENDIDO" or (n .. " SOBRES VENDIDOS"))
+        venderSiApartado("s", tipo.id, primera, n, function()
+            cobro(partida.venderSobres(tipo, n, primera), n == 1 and "SOBRE VENDIDO" or (n .. " SOBRES VENDIDOS"))
+        end)
     elseif id:match("^anuncio%d") then
         elegido = tonumber(id:sub(8))
     elseif id:match("^aceptar%d") then
