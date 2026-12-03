@@ -14,6 +14,8 @@ return {
     -- las reimpresiones van en rueda: cuando acaba una empieza la siguiente
     -- (pisandose solape dias), asi la tienda nunca se queda vacia
     reimpresion = { 14, 18 },
+    -- dias que un set pasa agotado, como poco, antes de cada reimpresion
+    minAgotado = 15,
     solape = { 0, 3 },
     -- primeros dias de un set: hype y menos sobres en la tienda
     lanzamiento = 5,

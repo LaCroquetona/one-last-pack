@@ -27,7 +27,7 @@ local cache = {}
 local PROMO = {
     normal = { id = "rara", nivel = 3, nombre = "Promo", color = p.naranja, suspense = 0.35 },
     oro = { id = "holo", nivel = 4, nombre = "Promo dorada", color = p.amarillo, suspense = 0.7, brillo = "reflejo", efecto = 0.5 },
-    colab = { id = "holo", nivel = 4, nombre = "Colab", color = p.rosa or p.naranja, suspense = 0.7, brillo = "reflejo", efecto = 0.5 },
+    colab = { id = "holo", nivel = 4, nombre = "Colab", color = p.naranja, suspense = 0.7, brillo = "reflejo", efecto = 0.5 },
 }
 function rarezas.de(def)
     if def.promo then return def.colab and PROMO.colab or (def.oro and PROMO.oro or PROMO.normal) end

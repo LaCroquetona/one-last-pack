@@ -170,26 +170,6 @@ function productos.tin(col, x, y, e)
     lg.setColor(1, 1, 1)
 end
 
--- tin con dos sets: la placa y la banda partidas por la mitad
-function productos.tinMix(c1, c2, x, y)
-    productos.tin(c1, x, y, 1)
-    local W, D, tapa = 30, 12, 6
-    local by = y + tapa + 2
-    rect(c2.base, x + W / 2, by, W / 2 - 1, 6)
-    rayas(c2.rayas, x + W / 2, by, W / 2 - 1, 6, 0.6)
-    rect(c2.borde, x + W / 2, by, W / 2 - 1, 1)
-    rect(c2.borde, x + W / 2, by + 5, W / 2 - 1, 1)
-    placa(c2, x, y, D, W / 2, W / 2 - 4)
-    local cx, cy = x + W / 2 + dz(D / 2), y - D / 2
-    lg.setColor(p.blanco)
-    lg.polygon("fill", cx, cy - 4, cx + 7, cy, cx, cy + 4, cx - 7, cy)
-    lg.setColor(c1.letras)
-    lg.polygon("fill", cx - 3, cy, cx, cy - 2, cx, cy + 2)
-    lg.setColor(c2.letras)
-    lg.polygon("fill", cx + 3, cy, cx, cy - 2, cx, cy + 2)
-    lg.setColor(1, 1, 1)
-end
-
 ----------------------------------------------------------------------------
 -- ETB: caja ancha del set. Tapa arriba con su borde en diagonal por el
 -- lateral con rejilla de rombos y filos dorados, franja negra con ETB y el

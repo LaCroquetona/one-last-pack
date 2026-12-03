@@ -45,25 +45,6 @@ local function conocidos()
     return lista
 end
 
--- el sobre mas barato que hay hoy en la tienda
-local function masBarato()
-    local mejor
-    for _, s in ipairs(sobres.lista) do
-        local precio = mercado.enTienda(s)
-        if precio and (not mejor or precio < mejor.precio) then mejor = s end
-    end
-    return mejor
-end
-
--- sin dinero, sin sobres y sin nada que vender que llegue para el sobre mas barato
-local function sinSalida()
-    local barato = masBarato()
-    if not barato then return false end
-    if partida.dinero >= barato.precio or partida.sobresGuardados() > 0 then return false end
-    local todo = partida.lote({ todo = true, primeras = true, proteccion = "todo" })
-    return partida.dinero + todo.valor < barato.precio
-end
-
 local function chip(texto, x, y, color)
     local w = fuentes.ancho(texto) + 6
     love.graphics.setColor(color)
@@ -696,9 +677,7 @@ function tienda.dibujar()
 
     local fila = by + 22
     local aviso
-    if sinSalida() then
-        ui.boton("rescate", "SOBRE DE RESCATE GRATIS", PANEL_X, fila, 208, 16, p.naranja)
-    elseif precio and mercado.stock(tipo) == 0 then
+    if precio and mercado.stock(tipo) == 0 then
         aviso = { desbloqueos.app("mercado") and "HOY NO QUEDAN: MAÑANA LLEGAN MÁS, O MIRA EN EL MERCADO DEL MÓVIL"
             or "HOY NO QUEDAN MÁS: MAÑANA LLEGAN MÁS SOBRES", p.naranja }
     elseif not precio and salido then
@@ -788,11 +767,6 @@ function tienda.click(id)
             zarandeo.fundas = love.timer.getTime()
             pagar(PRECIO_FUNDAS, "+20 FUNDAS", p.cian)
         end
-    elseif id == "rescate" then
-        local barato = masBarato()
-        partida.regalar(barato.id, 1, select(2, mercado.enTienda(barato)))
-        partida.guardar()
-        sonido.tocar("nueva")
     end
 end
 
