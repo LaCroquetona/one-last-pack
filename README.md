@@ -35,7 +35,7 @@ Lo hago en Lua con LÖVE, a 640x360 en pixel art. Funciona en PC y en Android. E
 - Productos sellados: sobres, blíster de 2, tin, ETB y caja de 36. Cada uno se abre con su animación y trae su promo. La caja se queda abierta como expositor, con los sobres de cara en tres columnas.
 - Mesa con física de péndulo al arrastrar sobres, cajas, fundas y cartas.
 - Fundas y top loaders básicos y con diseño (43 fundas y 17 tops), que se ponen a mano o solos.
-- INSPECCIONAR: cualquier carta en grande, que se gira, con sus copias, su funda y su top.
+- INSPECCIONAR: cualquier carta en grande, que se gira, se mueve y se acerca, con sus copias, su funda y su top.
 
 **El directo**
 - Espectadores, seguidores, propinas y peticiones del chat, en español o en inglés y con su jerga.
@@ -91,7 +91,7 @@ En PC se juega con ratón; en Android, igual pero tocando.
 - Arrastra un sobre del gancho al tapete y mantén pulsado para rasgarlo. Clic o espacio revela la siguiente carta.
 - Espacio: recoger y abrir el siguiente sobre.
 - Guardar un sobre sin abrir: botón GUARDAR, arrastrarlo a la caja, ESC o clic derecho.
-- Blíster, tin, ETB y caja: se arrastran al tapete para abrirlos. Tocando uno cerrado sale SACAR SOBRES. Sus sobres quedan en la esquina; las fundas, los tops y la promo se quedan sueltos en la mesa. RECOGER MESA lo guarda todo.
+- Blíster, tin, ETB y caja: se arrastran al tapete para abrirlos. Tocando una caja cerrada sale SACAR SOBRES. Sus sobres quedan en la esquina; las fundas, los tops y la promo se quedan sueltos en la mesa. Soltando uno de sus sobres en la caja de cartón se guardan todos.
 - Sobrecitos promo, de torneo y el correo: cuelgan de los ganchos y se arrastran al tapete como un sobre. El de la ETB o la caja recién abierta se queda en la mesa: al tapete se abre, a tu caja se guarda cerrado.
 - Fundas y tops: se arrastran de la caja a una carta cuando el sobre ya está abierto. Un top sin funda también se puede poner, pero la carta se puede rayar.
 - Fundas y tops con diseño: en sus cajitas de la mesa; < > cambia el de arriba y tocando el nombre se ven todos. Se arrastran a una carta, o se suelta la carta encima de la cajita.
@@ -99,7 +99,8 @@ En PC se juega con ratón; en Android, igual pero tocando.
 
 **INSPECCIONAR**
 - Toca una carta de la mesa, la grande del armario o una del álbum o de una carpeta.
-- Se gira con clic derecho, F, doble toque o arrastrando a los lados; ← → cambian de copia.
+- Se gira con clic derecho, F o doble toque; ← → cambian de copia.
+- Arrastrándola se mueve un poco y vuelve a su sitio; la rueda o el pellizco la acercan (de x3 a x6).
 
 **Armario**
 - SELLADO: arrastra lo de un hueco a otro para colocarlo a tu manera (si el otro está lleno, se cambian). ORDENAR lo coloca por set o por tipo.

@@ -15,7 +15,7 @@ local mercado = require "src.mercado"
 
 local menu = {}
 
-local VERSION = "v0.11.2"
+local VERSION = "v0.11.3"
 reporte.version = VERSION
 local abanico = {}
 local resumenes = {}
@@ -127,7 +127,8 @@ function menu.update(dt)
     end
 end
 
--- una partida en la lista: nombre, dia y dinero (o VACIA)
+-- una partida en la lista: nombre, dia y dinero (o VACIA, o ANTIGUA si es de
+-- una version que ya no carga)
 local function ranura(n, x, y, w)
     local id = "ranura" .. n
     local esta = partida.ranura == n
@@ -140,7 +141,9 @@ local function ranura(n, x, y, w)
         love.graphics.rectangle("fill", x, y + dy, 3, 24)
     end
     fuentes.texto("PARTIDA " .. n, x + 9, y + dy + 5, 1, esta and p.amarillo or p.grisclaro)
-    if r then
+    if r and r.antigua then
+        fuentes.texto("PARTIDA ANTIGUA", x + 9, y + dy + 14, 1, p.naranja)
+    elseif r then
         fuentes.texto("DÍA " .. r.dia, x + 9, y + dy + 14, 1, p.gris)
         fuentes.texto(ui.dinero(r.dinero), x, y + dy + 9, 1, esta and p.blanco or p.grisclaro, "right", w - 8)
     else
@@ -182,7 +185,7 @@ function menu.dibujar()
         ranura(n, x, y, w)
         y = y + 28
     end
-    if partida.ranura ~= 1 and resumenes[1] then
+    if partida.ranura ~= 1 and resumenes[1] and not resumenes[1].antigua then
         ui.boton("copiar1", "COPIAR LA PARTIDA 1 AQUÍ", x, y, w, 12, p.grisosc)
     end
     y = 206
@@ -223,7 +226,8 @@ function menu.click(id)
             "LA 1 SE QUEDA COMO ESTÁ",
         }, "SÍ, COPIAR", function()
             partida.copiarDe(1)
-            leerResumenes()
+            -- el abanico de cartas tambien es el de la partida copiada
+            menu.preparar()
         end)
         return
     end
@@ -231,7 +235,16 @@ function menu.click(id)
         partida.cargar()
         nav.empezar()
     elseif id == "nueva" then
-        if partida.existe() then
+        if partida.antigua() then
+            ui.confirmar("¿BORRAR LA PARTIDA ANTIGUA?", {
+                "ES DE UNA VERSIÓN ANTERIOR Y YA NO SE PUEDE CARGAR",
+                "SE BORRA Y EMPIEZAS DE CERO CON " .. ui.dinero(sobres.inicio.dinero),
+            }, "SÍ, EMPEZAR DE CERO", function()
+                partida.borrar()
+                if not opciones.tutorial then partida.tutorial = false end
+                nav.empezar()
+            end)
+        elseif partida.existe() then
             ui.confirmar("¿BORRAR LA PARTIDA " .. partida.ranura .. "?", {
                 "EMPEZARÁS DE CERO CON " .. ui.dinero(sobres.inicio.dinero),
                 "PERDERÁS TODAS TUS CARTAS, SOBRES Y DINERO",
