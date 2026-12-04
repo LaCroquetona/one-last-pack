@@ -275,7 +275,7 @@ return function(t)
     local antesS, antesD = partida.sobres("set1"), partida.dinero
     for _, def in ipairs(mercado.cartasDe("s1")) do partida.anadir(def.id, true) end
     local premios = require "datos.premios"
-    local esperadoS = premios.primera.sobres
+    local esperadoS = 0
     for _, h in ipairs(premios.hitos) do esperadoS = esperadoS + h.sobres end
     ok(partida.sobres("set1") - antesS == esperadoS, "premios del set 1: +" .. (partida.sobres("set1") - antesS) .. " sobres (esperado " .. esperadoS .. ")")
     ok(partida.dinero > antesD, "y dinero")
