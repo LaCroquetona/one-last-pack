@@ -43,8 +43,8 @@ f({ id = "noche", nombre = "NOCHE", corto = "NOCHE", familia = "mix", de = "MIX,
 f({ id = "holo", nombre = "HOLO", corto = "HOLO", familia = "especial", de = "1 DE CADA 10 ETB", color = p.violeta })
 f({ id = "plata", nombre = "PLATA", corto = "PLATA", familia = "especial", de = "1 DE CADA 10 ETB", color = p.grisclaro })
 f({ id = "dorada", nombre = "DORADA", corto = "DORADA", familia = "especial", de = "PREMIO: MASTER SET", color = ORO_CLARO })
--- la de la chase de cada set, al completarlo al 100%
-local CHASE = { 40, 158, 265, 364, 456, 548 }
+-- la de la chase de cada set, al completarlo al 100%: su secreta
+local CHASE = { 40, 160, 270, 369, 459, 550, 679, 749 }
 local cartas = require "datos.cartas"
 local porId = {}
 for _, c in ipairs(cartas) do porId[c.id] = c end
@@ -102,7 +102,7 @@ for _, x in ipairs(lista) do if x.familia == "mix" then table.insert(fundas.mix,
 
 -- nombre de una funda o top (true = la basica)
 function fundas.nombre(id, esTop)
-    if id == true or id == nil then return esTop and "TRANSPARENTE" or "TRANSPARENTE" end
+    if id == true or id == nil then return "TRANSPARENTE" end
     local d = esTop and fundas.top[id] or fundas[id]
     return d and d.nombre or "?"
 end

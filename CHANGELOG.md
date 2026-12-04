@@ -10,6 +10,57 @@ fase 3 = v0.7.2-0.7.4, fase 4 = v0.8.0-0.8.2. Desde la v0.9.0 ya no hay
 fases: se sigue el roadmap. La v0.9.0 se preparó como v0.8.3 y salió con
 otro número.
 
+## v0.11.3 - 2026-11-21 - Repaso a fondo y tins de todos los sets
+
+- **INSPECCIONAR cobra vida**: la carta grande se inclina y brilla al pasar
+  el ratón, se balancea un poco, se mueve al arrastrarla y vuelve con un
+  rebote. Se acerca con la rueda o pellizcando (de x3 a x6). Se gira con
+  clic derecho, F o doble clic (arrastrar ya no la gira).
+- **Tins de todos los sets**: del S3 al S8 también salen en la tienda, cada
+  uno con su top loader de color y sus promos. Las promos que ya había no
+  cambian.
+- **Fundas de chase**: ahora son la secreta de cada set, también en el S7 y
+  el S8.
+- **Sobre acolchado nuevo** en los envíos de la venta: se nota el bulto del
+  taco por dentro y lleva cinta.
+- **Venta en directo**:
+  - Si abría otro sobre (o pulsaba espacio) mientras salía el resumen de
+    un comprador, su pedido se quedaba colgado en la mesa. Ya llega a su
+    hueco y sale el paquete.
+  - Coger el móvil a mitad de un resumen ya no deja la apertura colgada.
+  - No entran más pedidos que huecos, también los del chat de Twitch.
+  - Un producto que compra alguien del chat y se queda a medias: al cortar
+    el directo se le devuelve lo que no se abrió y sus sobres son tuyos.
+  - Al cortar el directo a mitad de un envío ya no sigue saliendo el
+    paquete sin columna.
+  - Al cerrar el directo, lo que quede suelto en el tapete se mete en el
+    taco.
+  - HITS ordenados por rareza y, a igual rareza, por nombre.
+- **Mesa**: fuera el botón RECOGER MESA (el taco se arrastra al armario).
+  Al pasar el ratón por el taco o por las holos se ve la carta de debajo.
+  SACAR SOBRES solo sale en las cajas. Las cartas que van volando ya no se
+  cogen ni salen en el abanico.
+- **La carga del sobre**: en cuanto sale el aura con el color del premio,
+  el sobre se abre solo; ya no se puede guardar.
+- **Armario**: SACAR DEL ÁLBUM en VER COPIAS deja libre una carta de un
+  álbum especial. Las placas del canal ya no enseñan FICHA, VENDER ni
+  PUBLICAR (la ficha petaba).
+- **Móvil**: al vender algo que tenías apartado te avisa antes, y lo que
+  compres después ya no sale apartado. Los precios de la tienda que enseña
+  el móvil son los de verdad (con la rebaja de MAYORISTA). Los avisos ya no
+  se gastan con la pantalla en negro.
+- **Menú**: una partida de una versión vieja sale como PARTIDA ANTIGUA y
+  pide confirmación antes de borrarla.
+- Las reimpresiones dejan el set agotado 15 días como poco.
+- Fuera el SOBRE DE RESCATE GRATIS de la tienda.
+- Un sobre suma al encargo más antiguo primero.
+- Nombres nuevos en el chat.
+- Arreglos: una caja apartada ya no se abre en la mesa; lo que escribes
+  (nombre de carpeta, canal) se acaba al pulsar otra cosa; "+1 A TU
+  COLECCIÓN" cuenta bien las promos; la noticia nueva del día ya no la pisa
+  una vieja; copiar la partida 1 cambia también las cartas del menú; y
+  más cosas pequeñas de guardado y de rendimiento.
+
 ## v0.11.2 - 2026-11-18 - Árbol de mejoras
 
 - **Las mejoras son ahora un árbol** en la app MEJORAS del móvil. Se

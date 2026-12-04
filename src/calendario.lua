@@ -32,7 +32,8 @@ function calendario.generar(semilla)
             local s = sets.lista[i]
             i = i % n + 1
             local tiradas = plan[s.id]
-            if tiradas[1].hasta < t and tiradas[#tiradas].hasta < t then
+            -- agotado minAgotado dias como poco (dia hasta + 1 .. t - 1)
+            if tiradas[1].hasta < t and t - tiradas[#tiradas].hasta - 1 >= datos.minAgotado then
                 elegido = s
                 break
             end

@@ -123,13 +123,18 @@ local PISTAS = {
     { "cool", "gafas" }, { "wow", "flipa" }, { "omg", "flipa" }, { "shock", "flipa" }, { "clown", "payaso" },
     { "duck", "pato" }, { "pizza", "pizza" }, { "crown", "corona" }, { "king", "corona" }, { "gem", "diamante" },
 }
+-- los nombres de los dibujos, ordenados (se hace una vez, la primera que hace falta)
+local clavesDibujos
 local function deEmote(nombre)
     for _, pista in ipairs(PISTAS) do
         if nombre:find(pista[1], 1, true) then return pista[2] end
     end
-    local claves = {}
-    for k in pairs(DIBUJOS) do table.insert(claves, k) end
-    table.sort(claves)
+    if not clavesDibujos then
+        clavesDibujos = {}
+        for k in pairs(DIBUJOS) do table.insert(clavesDibujos, k) end
+        table.sort(clavesDibujos)
+    end
+    local claves = clavesDibujos
     local h = 0
     for i = 1, #nombre do h = (h * 31 + nombre:byte(i)) % 1000003 end
     return claves[h % #claves + 1]

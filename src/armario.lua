@@ -162,8 +162,13 @@ local function totalPliegos()
     return math.max(1, math.ceil(math.ceil(#listaAlbum() / POR_PAGINA) / 2))
 end
 
+local function clavePliego()
+    return albumEd == "esp" and "esp" or setActivo
+end
+
+-- (si el album ha encogido, por ejemplo al ver solo las que faltan, no se pasa)
 local function pliego()
-    return pliegos[albumEd == "esp" and "esp" or setActivo] or 1
+    return math.max(1, math.min(totalPliegos(), pliegos[clavePliego()] or 1))
 end
 
 local function bandejaAbierta()
@@ -798,7 +803,8 @@ local function fichaSellado()
         ui.boton("hs_apartar", "APARTAR", FX + 8, sy + 38, FW - 16, 14, p.grisosc, libres > 0)
         local estado = apartados > 0 and ("APARTADOS: " .. apartados .. ". NO SALEN EN LA MESA") or "TODO SALE EN LA MESA"
         fuentes.texto(estado, FX + 8, sy + 56, 1, apartados > 0 and p.naranja or p.gris)
-        if pid ~= "sobre" and pid ~= "blister" then
+        -- solo las cajas: ETB, tin y blister se abren enteros
+        if pid == "caja" then
             ui.boton("hs_vaciar", "SACAR SUS SOBRES", FX + 8, sy + 66, FW - 16, 12, p.grisosc, total > 0)
             if ui.encima == "hs_vaciar" then
                 ui.tooltip("Sacar los sobres", p.azul, { { "Pasan a tus sobres sin abrirlo" } })
@@ -940,7 +946,8 @@ local function panelSeleccion()
     if not bandejaAbierta() then
         ui.boton("verCopias", "VER COPIAS", 12, 264, 106, 12, p.azul)
     end
-    ui.boton("ficha", "FICHA EN EL MÓVIL", 12, 278, 106, 12, p.morado)
+    -- las placas del canal no estan en el mercado: sin ficha
+    if partida.vendible(id) then ui.boton("ficha", "FICHA EN EL MÓVIL", 12, 278, 106, 12, p.morado) end
 end
 
 local function panelFundas()
@@ -988,12 +995,18 @@ local function placasCanal(y)
         local x = i == 5 and 40 or (10 + col * 58)
         local py = y + 12 + fila * 42
         if partida.placas[i] then
-            local clave = i .. (partida.canal.nombre or "")
-            if not placasLienzos[clave] then placasLienzos[clave] = require("src.promo").placa(i, partida.canal.nombre) end
+            -- una por placa: si cambia el nombre del canal se rehace y la vieja se suelta
+            local nombre = partida.canal.nombre or ""
+            local pl = placasLienzos[i]
+            if not pl or pl.nombre ~= nombre then
+                if pl then pl.img:release() end
+                pl = { nombre = nombre, img = require("src.promo").placa(i, partida.canal.nombre) }
+                placasLienzos[i] = pl
+            end
             lg.setColor(0, 0, 0, 0.4)
             lg.rectangle("fill", x + 2, py + 3, 50, 36)
             lg.setColor(1, 1, 1)
-            lg.draw(placasLienzos[clave], x, py)
+            lg.draw(pl.img, x, py)
         else
             lg.setColor(0, 0, 0, 0.4)
             lg.rectangle("fill", x, py, 50, 36)
@@ -1100,11 +1113,6 @@ local function panelAlbum()
         if hecho then fuentes.texto("OK", 14, y, 1, p.amarillo, "right", 98) end
         y = y + 8
     end
-    if premiosDatos.primera then
-        local hecho = partida.premios[setActivo .. "_primera"]
-        fuentes.texto("TODO EN 1ª ED  +" .. premiosDatos.primera.sobres, 14, y, 1, hecho and p.amarillo or p.gris)
-        if hecho then fuentes.texto("OK", 14, y, 1, p.amarillo, "right", 98) end
-    end
 end
 
 -- bandeja: todas las copias de una carta, para elegir cuales
@@ -1120,6 +1128,11 @@ end
 
 local function elegible(c)
     return not c.a and not c.k
+end
+
+-- se puede elegir en la bandeja (las de una carpeta, para sacarlas del album)
+local function seleccionable(c)
+    return not c.a
 end
 
 local function filtrar(f)
@@ -1246,12 +1259,16 @@ local function dibujarBandeja()
 
     -- acciones con las elegidas
     local sel = elegidasQue()
+    local libresSel = elegidasQue(elegible)
     local valor = 0
-    for _, c in ipairs(sel) do valor = valor + mercado.ventaRapida(id, c.p) end
+    for _, c in ipairs(libresSel) do valor = valor + mercado.ventaRapida(id, c.p) end
     local sinFunda = #elegidasQue(function(c) return not c.f end)
     local conFunda = #sel - sinFunda
     local sinTop = #elegidasQue(function(c) return not c.t end)
-    local aMesa = #elegidasQue(function(c) return not c.m end)
+    local aMesa = #elegidasQue(function(c) return elegible(c) and not c.m end)
+    local enAlbum = #elegidasQue(function(c) return c.k end)
+    local hayAlbum = false
+    for _, c in ipairs(lista) do if c.k then hayAlbum = true end end
     fuentes.texto(#sel == 0 and "CLICK O ARRASTRA POR ENCIMA DE LAS COPIAS PARA ELEGIR" or (#sel .. (#sel == 1 and " ELEGIDA" or " ELEGIDAS")),
         B.x + 8, B.y + 94, 1, #sel == 0 and p.gris or p.amarillo)
     local by, x = B.y + 103, B.x + 8
@@ -1259,11 +1276,18 @@ local function dibujarBandeja()
         ui.boton(idB, texto, x, by, w, 13, color, activo)
         x = x + w + 4
     end
-    accion("sel_vender", "VENDER " .. #sel .. " +" .. ui.dinero(valor), 104, #sel > 0 and #sel >= n and p.rojo or p.naranja, #sel > 0)
-    accion("sel_publicar", "PUBLICAR " .. #sel, 64, p.celeste, #sel > 0 and partida.huecosAnuncios() > 0)
-    accion("sel_enfundar", "ENFUNDAR " .. sinFunda, 70, p.verdeosc, sinFunda > 0)
-    accion("sel_desenfundar", "SIN FUNDA " .. conFunda, 70, p.gris, conFunda > 0)
-    accion("sel_top", "TOP " .. sinTop, 50, p.azul, sinTop > 0 and partida.topsLibres > 0)
+    -- con copias en un album especial, el boton para sacarlas (y los demas mas estrechos)
+    local estrecho = hayAlbum and 8 or 0
+    local nl = #libresSel
+    -- las placas del canal no se venden
+    if partida.vendible(id) then
+        accion("sel_vender", "VENDER " .. nl .. " +" .. ui.dinero(valor), 104 - estrecho, nl > 0 and nl >= n and p.rojo or p.naranja, nl > 0)
+        accion("sel_publicar", "PUBLICAR " .. nl, 64 - estrecho, p.celeste, nl > 0 and partida.huecosAnuncios() > 0)
+    end
+    accion("sel_enfundar", "ENFUNDAR " .. sinFunda, 70 - estrecho, p.verdeosc, sinFunda > 0)
+    accion("sel_desenfundar", "SIN FUNDA " .. conFunda, 70 - estrecho, p.gris, conFunda > 0)
+    accion("sel_top", "TOP " .. sinTop, 50 - estrecho, p.azul, sinTop > 0 and partida.topsLibres > 0)
+    if hayAlbum then accion("sel_album", "SACAR DEL ÁLBUM " .. enAlbum, 80, p.morado, enAlbum > 0) end
     accion("sel_mesa", "A LA MESA " .. aMesa, B.x + B.w - 8 - x, p.verde, aMesa > 0 and not partida.mesaLlena())
 end
 
@@ -1331,7 +1355,7 @@ local function cobrar(ganado)
 end
 
 local function cambiarPliego(d)
-    pliegos[albumEd == "esp" and "esp" or setActivo] = math.max(1, math.min(totalPliegos(), pliego() + d))
+    pliegos[clavePliego()] = math.max(1, math.min(totalPliegos(), pliego() + d))
 end
 
 local function sinFundas()
@@ -1638,6 +1662,17 @@ function armario.click(id)
         enfundarElegidas(false)
     elseif id == "sel_mesa" then
         mesaElegidas()
+    elseif id == "sel_album" then
+        local n = 0
+        for _, c in ipairs(elegidasQue(function(c) return c.k end)) do
+            partida.sacarCopiaDeCarpeta(c)
+            n = n + 1
+        end
+        if n > 0 then
+            sonido.tocar("giro")
+            fx.texto(ui.mx, ui.my - 10, n == 1 and "FUERA DEL ÁLBUM" or (n .. " FUERA DEL ÁLBUM"), p.lima)
+            partida.guardar()
+        end
     elseif id == "ficha" then
         local c = copiaVista(seleccion)
         nav.ficha(seleccion, c and c.p or false)
@@ -1648,7 +1683,7 @@ function armario.click(id)
         partida.guardar()
     elseif id == "album_faltan" then
         soloFaltan = not soloFaltan
-        pliegos[setActivo] = 1
+        pliegos[clavePliego()] = 1
     elseif id == "pagAnt" then
         cambiarPliego(-1)
     elseif id == "pagSig" then
@@ -1686,7 +1721,7 @@ function armario.coger(id, x, y)
     if u then
         u = tonumber(u)
         local c = partida.copia(bandeja, u)
-        if c and elegible(c) then
+        if c and seleccionable(c) then
             barrido = { valor = not elegidas[u] }
             elegidas[u] = barrido.valor or nil
             sonido.tocar("encima", barrido.valor and 1.4 or 0.9)
@@ -1709,7 +1744,7 @@ function armario.mover(x, y)
     if not zid then return end
     local u = tonumber(zid:sub(4))
     local c = partida.copia(bandeja, u)
-    if c and elegible(c) and (elegidas[u] or false) ~= barrido.valor then
+    if c and seleccionable(c) and (elegidas[u] or false) ~= barrido.valor then
         elegidas[u] = barrido.valor or nil
         sonido.tocar("encima", barrido.valor and 1.4 or 0.9)
     end

@@ -98,11 +98,24 @@ local function basesDe(lista, set)
 end
 
 -- crea las promos y las colabs a partir de las cartas (datos/cartas.lua las añade a la lista)
+-- sets que ya tenian tin antes de la 0.11.3: las promos de los tins nuevos
+-- se crean al final para que las que ya habia no cambien de bicho ni de numero
+local TIN_ANTES = { s1 = true, s2 = true }
+
 function promos.crear(lista)
     local nuevas = {}
     -- el numero sigue de un set al siguiente (P001... en el S1, el S2 sigue
     -- donde acaba el S1); las ALT no suman: llevan el de su promo
     local num, base = 0, nil
+    local function crear(i, n, d, tipo)
+        table.insert(nuevas, {
+            id = 5000 + i * 100 + n, set = tipo.set, promo = d.origen, estilo = d.estilo,
+            colores = d.tinte and d.tinte(tipo.colores) or d.colores, oro = d.oro, plata = d.plata, alt = d.alt, num = num, codigo = string.format("P%03d", num),
+            nombre = base.nombre, elemento = base.elemento, semilla = base.semilla or base.id * 7919 + 13, deCarta = base.id, deAntes = base.idAntes,
+            rareza = d.oro and "holo" or "rara", valor = math.floor(tipo.precio * d.valor + 0.5), peso = d.peso,
+        })
+    end
+    local pendientes = {}
     for i, tipo in ipairs(sobres.lista) do
         local bases = basesDe(lista, tipo.set)
         local usados, k = {}, sets[tipo.set].antes * 3
@@ -117,20 +130,34 @@ function promos.crear(lista)
         end
         for n, d in ipairs(promos.lista) do
             -- el tin solo esta en algunos sets: sin tin, sin sus promos
-            if d.origen == "tin" and not (productos.tin.sets or {})[tipo.set] then goto siguiente end
+            if d.origen == "tin" and productos.tin.sets and not productos.tin.sets[tipo.set] then goto siguiente end
+            if d.origen == "tin" and not TIN_ANTES[tipo.set] then
+                table.insert(pendientes, { i = i, n = n, d = d, tipo = tipo, bases = bases, usados = usados })
+                goto siguiente
+            end
             -- la ALT del blister y del tin lleva el mismo bicho y numero
             if not d.alt then
                 num = num + 1
                 base = siguiente()
             end
-            table.insert(nuevas, {
-                id = 5000 + i * 100 + n, set = tipo.set, promo = d.origen, estilo = d.estilo,
-                colores = d.tinte and d.tinte(tipo.colores) or d.colores, oro = d.oro, plata = d.plata, alt = d.alt, num = num, codigo = string.format("P%03d", num),
-                nombre = base.nombre, elemento = base.elemento, semilla = base.semilla or base.id * 7919 + 13, deCarta = base.id, deAntes = base.idAntes,
-                rareza = d.oro and "holo" or "rara", valor = math.floor(tipo.precio * d.valor + 0.5), peso = d.peso,
-            })
+            crear(i, n, d, tipo)
             ::siguiente::
         end
+    end
+    -- las de los tins nuevos, detras de todas (con un bicho de su set que no tenga promo)
+    for _, q in ipairs(pendientes) do
+        if not q.d.alt then
+            num = num + 1
+            for j = 1, #q.bases do
+                local def = q.bases[(j * 11 + q.i) % #q.bases + 1]
+                if not q.usados[def.id] then
+                    q.usados[def.id] = true
+                    base = def
+                    break
+                end
+            end
+        end
+        crear(q.i, q.n, q.d, q.tipo)
     end
     -- colabs: el bicho de una carta de cada set, por turnos (3 por set)
     for n, m in ipairs(promos.marcas) do

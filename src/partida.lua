@@ -24,6 +24,8 @@ local function archivoDe(n) return n == 1 and "partida.lua" or ("partida" .. n .
 local VERSION = 7
 
 local porId = {}
+-- lo ultimo que se vacio en la mesa (si vuelve un sobre, vuelve a eso, con su comprador)
+local ultimoProd, ultimoComprador
 for _, c in ipairs(cartas) do
     porId[c.id] = c
 end
@@ -52,6 +54,9 @@ function partida.memo(clave, f)
 end
 
 function partida.nueva()
+    partida.logrosSinAviso = false
+    ultimoProd, ultimoComprador = nil, nil
+    memo = {}
     partida.dinero = sobres.inicio.dinero
     partida.abiertos = 0
     partida.inv = {}
@@ -209,6 +214,18 @@ function partida.distintas(set)
     return n
 end
 
+-- promos y colabs: cuantas distintas tienes y cuantas hay
+function partida.promosTengo()
+    local n, total = 0, 0
+    for _, def in ipairs(cartas) do
+        if def.promo then
+            total = total + 1
+            if partida.inv[def.id] then n = n + 1 end
+        end
+    end
+    return n, total
+end
+
 -- Red de rescate (no se avisa): si estas arruinado, cada sobre que abres
 -- tiene mas opciones de traer una secreta normal para venderla. Como mucho
 -- una vez cada RED.dias dias, para que sea una red y no un sueldo
@@ -310,7 +327,7 @@ end
 -- da los premios conseguidos de un set; con avisar = false se marcan sin darlos
 -- (partidas de antes de que hubiera premios)
 function partida.revisarPremios(set, avisar)
-    local tienes, primeras, total = partida.progreso(set)
+    local tienes, _, total = partida.progreso(set)
     local tipo = sobres[sets[set].sobre]
     local function dar(clave, premio, texto, funda)
         if partida.premios[clave] then return end
@@ -334,9 +351,6 @@ function partida.revisarPremios(set, avisar)
     -- la funda dorada, por el MASTER SET (una vez por set)
     if tienes >= total and partida.master(set) then
         dar(set .. "_master", {}, "¡MASTER SET DEL " .. sets[set].nombre:upper() .. "!", { "dorada", datosFundas.premioDorada })
-    end
-    if premios.primera and primeras >= total then
-        dar(set .. "_primera", premios.primera, "¡" .. sets[set].nombre:upper() .. " COMPLETO EN 1ª EDICIÓN!")
     end
 end
 
@@ -716,8 +730,28 @@ end
 function partida.cajasDe(tipoId, primera)
     local n = (partida.cajas[tipoId] or 0)
     if primera == nil then return n end
-    local p1 = partida.cajas1[tipoId] or 0
+    local p1 = math.min(n, partida.cajas1[tipoId] or 0)
     return primera and p1 or n - p1
+end
+
+-- sin cajas de un tipo, fuera de las tablas (no se guardan ceros)
+local function limpiarCajas(tipoId)
+    if (partida.cajas[tipoId] or 0) <= 0 then partida.cajas[tipoId], partida.cajas1[tipoId] = nil, nil end
+end
+
+-- una caja menos de esa edicion (la de 1ª se mira antes de cambiar el total:
+-- cajasDe la recorta al total)
+local function quitarCaja(tipoId, primera)
+    local p1 = partida.cajasDe(tipoId, true)
+    partida.cajas[tipoId] = partida.cajasDe(tipoId) - 1
+    if primera then partida.cajas1[tipoId] = p1 - 1 end
+    limpiarCajas(tipoId)
+end
+
+-- el directo se acaba (o se carga la partida): lo de un comprador a medias es tuyo
+function partida.soltarComprador()
+    if partida.cajaAbierta then partida.cajaAbierta.comprador = nil end
+    ultimoComprador = nil
 end
 
 function partida.comprarCaja(tipo)
@@ -733,13 +767,11 @@ function partida.comprarCaja(tipo)
     return precio
 end
 
--- saca una caja (antes las de reimpresion, como los sobres); devuelve si era de 1ª ed
-local function sacarCaja(tipo, respetar)
-    if (respetar and partida.cajasDisponibles(tipo.id) or partida.cajasDe(tipo.id)) <= 0 then return nil end
-    local primera
-    if respetar then primera = partida.sinApartar("c", tipo.id, false) == 0 else primera = partida.cajasDe(tipo.id, false) == 0 end
-    partida.cajas[tipo.id] = partida.cajasDe(tipo.id) - 1
-    if primera then partida.cajas1[tipo.id] = partida.cajasDe(tipo.id, true) - 1 end
+-- saca una caja sin apartar (antes las de reimpresion, como los sobres); devuelve si era de 1ª ed
+local function sacarCaja(tipo)
+    if partida.cajasDisponibles(tipo.id) <= 0 then return nil end
+    local primera = partida.sinApartar("c", tipo.id, false) == 0
+    quitarCaja(tipo.id, primera)
     tocar()
     return primera
 end
@@ -750,8 +782,6 @@ function partida.abrirCaja(tipo)
     return partida.abrirProd("caja", tipo)
 end
 
--- lo ultimo que se vacio en la mesa (si vuelve un sobre, vuelve a eso)
-local ultimoProd
 
 -- saca un sobre de la caja abierta
 function partida.sacarDeCaja()
@@ -761,7 +791,7 @@ function partida.sacarDeCaja()
     partida.abiertos = partida.abiertos + 1
     if c.quedan <= 0 then
         partida.cajaAbierta = nil
-        ultimoProd = c.prod
+        ultimoProd, ultimoComprador = c.prod, c.comprador
     end
     tocar()
     return sobres[c.tipo], c.primera or false
@@ -771,8 +801,8 @@ end
 function partida.venderCaja(tipo, primera)
     if partida.cajasDe(tipo.id, primera) <= 0 then return false end
     local valor = mercado.trasComision(mercado.valorCaja(tipo, primera))
-    partida.cajas[tipo.id] = partida.cajasDe(tipo.id) - 1
-    if primera then partida.cajas1[tipo.id] = partida.cajasDe(tipo.id, true) - 1 end
+    quitarCaja(tipo.id, primera)
+    partida.ajustarApartados("c", tipo.id, primera)
     partida.dinero = partida.dinero + valor
     tocar()
     return valor
@@ -800,8 +830,10 @@ end
 -- suma (o resta) d de una edicion
 local function moverProd(pid, tipoId, primera, d)
     if pid == "caja" then
+        local p1 = partida.cajasDe(tipoId, true)
         partida.cajas[tipoId] = partida.cajasDe(tipoId) + d
-        if primera then partida.cajas1[tipoId] = partida.cajasDe(tipoId, true) + d end
+        if primera then partida.cajas1[tipoId] = p1 + d end
+        limpiarCajas(tipoId)
     else
         local k = claveProd(pid, tipoId)
         -- la de 1ª se mira antes de cambiar el total (prodDe la recorta al total)
@@ -834,15 +866,18 @@ function partida.venderProd(prod, tipo, primera)
     if partida.prodDe(prod.id, tipo.id, primera) <= 0 then return false end
     local valor = mercado.trasComision(mercado.valorProd(prod, tipo, primera))
     moverProd(prod.id, tipo.id, primera, -1)
+    partida.ajustarApartados(prod.id, tipo.id, primera)
     partida.dinero = partida.dinero + valor
     return valor
 end
 
 -- saca uno sin apartar (antes los de reimpresion); devuelve si era de 1ª ed
 local function sacarProd(pid, tipoId, primera)
+    -- las cajas se apartan con la clase "c"
+    local clase = pid == "caja" and "c" or pid
     if primera == nil then
-        if partida.sinApartar(pid, tipoId, false) > 0 then primera = false
-        elseif partida.sinApartar(pid, tipoId, true) > 0 then primera = true
+        if partida.sinApartar(clase, tipoId, false) > 0 then primera = false
+        elseif partida.sinApartar(clase, tipoId, true) > 0 then primera = true
         else return nil end
     elseif partida.prodDe(pid, tipoId, primera) <= 0 then
         return nil
@@ -1018,15 +1053,6 @@ function partida.comprarTorneo(tipo)
     return precio
 end
 
-function partida.venderTorneo(tipo)
-    local precio = mercado.sobreTorneo(tipo)
-    if not precio or partida.sinApartar("prtorneo", tipo.id, false) <= 0 then return nil end
-    partida.sumarPromoSobre("torneo", tipo.id, -1)
-    local cobro = mercado.trasComision(math.floor(precio / datosPromos.torneo.margen))
-    partida.dinero = partida.dinero + cobro
-    return cobro
-end
-
 -- colabs: solo en el mercado y como mucho unas pocas copias
 function partida.puedeColab(id)
     return (partida.colabCompradas[id] or 0) < datosPromos.colab.maximo and mercado.stockColab(id) > 0
@@ -1096,15 +1122,6 @@ function partida.abrirProd(pid, tipo, primera, comprador)
     promoProducto(pid, tipo, true)
     tocar()
     return true
-end
-
--- un blister se rasga y deja sus sobres con los guardados
-function partida.rasgarBlister(tipoId, primera)
-    primera = sacarProd("blister", tipoId, primera)
-    if primera == nil then return nil end
-    partida.meterSobres(tipoId, productos.blister.sobres, primera)
-    promoProducto("blister", sobres[tipoId])
-    return primera
 end
 
 -- vacia un producto cerrado en los sobres guardados, sin abrirlo (lo que
@@ -1295,12 +1312,11 @@ end
 -- edicion (nil: la que saldria en la mesa). Devuelve los sobres que salen
 function partida.vaciarCaja(tipo, primera)
     if primera == nil then
-        primera = sacarCaja(tipo, true)
+        primera = sacarCaja(tipo)
         if primera == nil then return nil end
     else
         if partida.cajasDe(tipo.id, primera) <= 0 then return nil end
-        partida.cajas[tipo.id] = partida.cajasDe(tipo.id) - 1
-        if primera then partida.cajas1[tipo.id] = partida.cajasDe(tipo.id, true) - 1 end
+        quitarCaja(tipo.id, primera)
     end
     partida.meterSobres(tipo.id, sobres.caja.sobres, primera)
     promoProducto("caja", tipo)
@@ -1324,7 +1340,7 @@ function partida.devolverSobre(tipoId, primera, aCaja)
     if aCaja and c and c.tipo == tipoId and (c.primera or false) == (primera or false) then
         c.quedan = c.quedan + 1
     elseif aCaja and not c then
-        partida.cajaAbierta = { tipo = tipoId, quedan = 1, primera = primera or nil, prod = ultimoProd }
+        partida.cajaAbierta = { tipo = tipoId, quedan = 1, primera = primera or nil, prod = ultimoProd, comprador = ultimoComprador }
     else
         partida.meterSobres(tipoId, 1, primera)
     end
@@ -1367,6 +1383,7 @@ function partida.venderSobres(tipo, cantidad, primera)
     if not precio or cantidad <= 0 then return 0 end
     local total = mercado.trasComision(precio) * cantidad
     for _ = 1, cantidad do sacar(tipo.id, primera) end
+    partida.ajustarApartados("s", tipo.id, primera)
     partida.dinero = partida.dinero + total
     return total
 end
@@ -1415,6 +1432,19 @@ end
 
 function partida.sinApartar(clase, tipoId, primera)
     return partida.cuantos(clase, tipoId, primera) - partida.apartadosDe(clase, tipoId, primera)
+end
+
+-- tras vender: los apartados no pasan de lo que queda (si no, lo que compres
+-- despues saldria ya apartado)
+function partida.ajustarApartados(clase, tipoId, primera)
+    local k = claveApartado(clase, tipoId, primera)
+    local n = partida.apartadosDe(clase, tipoId, primera)
+    partida.apartados[k] = n > 0 and n or nil
+end
+
+-- vender n de estos se lleva alguno apartado
+function partida.vendeApartados(clase, tipoId, primera, n)
+    return partida.apartadosDe(clase, tipoId, primera) > 0 and n > partida.sinApartar(clase, tipoId, primera)
 end
 
 -- n: cuantos se apartan (negativo: vuelven a la mesa). Sin n, todos o ninguno
@@ -1730,8 +1760,8 @@ end
 -- al abrir un sobre: avanza los encargos de ese tipo; devuelve los terminados
 function partida.encargoSobre(tipoId, primera)
     local hechos = {}
-    for i = #partida.encargos, 1, -1 do
-        local e = partida.encargos[i]
+    -- el mas antiguo primero (los nuevos van al final de la lista)
+    for i, e in ipairs(partida.encargos) do
         if (e.clase or "abrir") == "abrir" and e.tipo == tipoId and (primera or not e.primera) then
             e.hechos = e.hechos + 1
             if e.hechos >= e.n then
@@ -2162,14 +2192,15 @@ function partida.update(dt)
     end
 end
 
-local function leer(archivo)
+-- viejas: tambien las de otra version (para avisar de que hay una partida antigua)
+local function leer(archivo, viejas)
     archivo = archivo or ARCHIVO
     if not love.filesystem.getInfo(archivo) then return nil end
     local ok, trozo = pcall(love.filesystem.load, archivo)
     if not ok or not trozo then return nil end
     local bien, datos = pcall(trozo)
     if not bien or type(datos) ~= "table" or not datos.mercado then return nil end
-    if datos.version ~= VERSION then return nil end
+    if datos.version ~= VERSION and not viejas then return nil end
     return datos
 end
 
@@ -2193,13 +2224,18 @@ function partida.ranuraGuardada()
 end
 
 -- dia y dinero de una partida guardada, sin cargarla (nil si esta vacia)
+-- dia y dinero de una ranura; antigua = true si es de una version que ya no carga
 function partida.resumen(n)
-    local datos = leer(archivoDe(n))
+    local datos = leer(archivoDe(n), true)
     if not datos then return nil end
-    if datos.version == VERSION then
-        return { dia = datos.mercado.dia or 1, dinero = datos.dinero or 0 }
-    end
-    return { dia = 1, dinero = 0 }
+    if datos.version ~= VERSION then return { antigua = true } end
+    return { dia = datos.mercado.dia or 1, dinero = datos.dinero or 0 }
+end
+
+-- la ranura actual tiene una partida de otra version (no carga)
+function partida.antigua()
+    local datos = leer(ARCHIVO, true)
+    return datos ~= nil and datos.version ~= VERSION
 end
 
 -- copia tal cual otra partida en la actual
@@ -2216,6 +2252,15 @@ local function repasar()
     for id, l in pairs(partida.inv) do
         if not porId[id] or #l == 0 then partida.inv[id] = nil end
     end
+    -- el directo no sigue al cargar: lo de un comprador a medias es tuyo
+    partida.soltarComprador()
+    -- buscadas y seguidas de cartas que ya no existen
+    for id in pairs(partida.buscadas) do
+        if not porId[id] then partida.buscadas[id] = nil end
+    end
+    for id in pairs(partida.seguidas) do
+        if not porId[id] then partida.seguidas[id] = nil end
+    end
     local anunciadas, enMesa = {}, {}
     local anuncios = {}
     for _, a in ipairs(partida.anuncios) do
@@ -2228,6 +2273,8 @@ local function repasar()
     local mesa = {}
     for _, s in ipairs(partida.mesa) do
         if partida.copia(s.id, s.u) and not anunciadas[s.u] then
+            -- guardada en pleno vuelo: al cargar ya ha llegado
+            s.vuelo = nil
             enMesa[s.u] = true
             table.insert(mesa, s)
         end

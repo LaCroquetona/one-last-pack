@@ -1264,7 +1264,8 @@ function mercado.diasNoticia(id)
     local def = porId[id]
     local dias = {}
     for _, n in ipairs(mercado.estado.noticias) do
-        if n.carta == id or (n.set == def.set and not n.carta) then dias[n.dia] = n end
+        -- la lista va de nueva a vieja: la primera de cada dia es la ultima que salio
+        if (n.carta == id or (n.set == def.set and not n.carta)) and not dias[n.dia] then dias[n.dia] = n end
     end
     return dias
 end
