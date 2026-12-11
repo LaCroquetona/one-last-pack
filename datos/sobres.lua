@@ -160,7 +160,36 @@ local sobres = {
     -- con lo que se empieza: dinero y sobres (de 1ª edicion) para abrir ya
     inicio = { dinero = 2000, sobres = { set1 = 3 } },
 }
+
+-- Texto legible: las letras del set si se leen sobre "fondo" (negro si no se
+-- dice); si no, el primer color de su paleta que se lea (base, borde, rayas)
+-- y si ninguno, blanco o negro. Asi un set nuevo con letras oscuras no
+-- vuelve a quedar sin leer (S3 y S7 tenian letras oscuras sobre negro).
+local function lum(c)
+    local function f(v) return v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
+    return 0.2126 * f(c[1]) + 0.7152 * f(c[2]) + 0.0722 * f(c[3])
+end
+local function contraste(a, b)
+    local la, lb = lum(a), lum(b)
+    if la < lb then la, lb = lb, la end
+    return (la + 0.05) / (lb + 0.05)
+end
+local LEGIBLE = 3.5
+function sobres.legible(c, fondo)
+    fondo = fondo or p.negro
+    if contraste(c.letras, fondo) >= LEGIBLE then return c.letras end
+    local mejor, m = c.letras, 0
+    for _, col in ipairs({ c.base, c.borde, c.rayas, p.blanco, p.negro }) do
+        local v = contraste(col, fondo)
+        if v >= LEGIBLE then return col end
+        if v > m then mejor, m = col, v end
+    end
+    return mejor
+end
+
 for _, s in ipairs(lista) do
     sobres[s.id] = s
+    -- texto: el color del texto del set sobre las franjas negras
+    s.colores.texto = sobres.legible(s.colores)
 end
 return sobres

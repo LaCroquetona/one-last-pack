@@ -8,6 +8,7 @@ local fuentes = require "src.fuentes"
 local bicho = require "src.bicho"
 
 local lg = love.graphics
+local pixel = require "src.pixel"
 
 -- tamaño real de la carta en pixeles; en pantalla se dibuja a x1, x2 o x3
 local carta = { ANCHO = 36, ALTO = 50 }
@@ -864,9 +865,9 @@ end
 function carta.gema(rareza, x, y)
     local r = rarezas[rareza]
     lg.setColor(p.negro)
-    lg.polygon("fill", x, y - 4, x + 4, y, x, y + 4, x - 4, y)
+    pixel.rombo(x, y, 4)
     lg.setColor(r.color)
-    lg.polygon("fill", x, y - 3, x + 3, y, x, y + 3, x - 3, y)
+    pixel.rombo(x, y, 3)
     lg.setColor(1, 1, 1)
 end
 

@@ -40,14 +40,14 @@ local function pintar(tipo)
     lg.setColor(p.negro)
     lg.rectangle("fill", 0, 13, W, 15)
     local cx, cy = W / 2, 20
-    lg.setColor(c.letras)
+    lg.setColor(c.texto)
     lg.polygon("fill", cx, cy - 6, cx + 6, cy, cx, cy + 6, cx - 6, cy)
-    lg.setColor(c.base)
+    lg.setColor(c.texto == c.base and c.letras or c.base)
     lg.polygon("fill", cx, cy - 3, cx + 3, cy, cx, cy + 3, cx - 3, cy)
 
     lg.setColor(p.negro)
     lg.rectangle("fill", 0, 31, W, 7)
-    fuentes.texto(sets[tipo.set].nombre:upper(), 0, 32, 1, c.letras, "center", W)
+    fuentes.texto(sets[tipo.set].nombre:upper(), 0, 32, 1, c.texto, "center", W)
 
     lg.setColor(p.blanco)
     for x = 1, W - 2, 2 do px(x, sobre.CORTE) end
