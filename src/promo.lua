@@ -286,7 +286,7 @@ function promo.pintarSobre(origen, set, w, h, C)
         R(p.negro, 0, 24, w, 9) R(p.blanco, 1, 25, w - 2, 7)
         texto("PROMO", 0, 26, p.negro, "center", w)
         R(p.negro, 5, 34, w - 10, 6)
-        texto(codigo, 0, 34, C.letras, "center", w)
+        texto(codigo, 0, 34, C.texto or C.letras, "center", w)
     elseif origen == "caja" then
         dientes(ORO, 0, 0, w, h)
         R(p.negro, 0, 3, w, h - 6)
