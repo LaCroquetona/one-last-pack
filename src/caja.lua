@@ -146,7 +146,7 @@ local function colorPixel(g, t, modo, f, u, v, x, y)
             if v == 15 or v == 23 then col = c.letras end
             if v >= 16 and v <= 22 then
                 col = p.negro
-                if g.letrasFrente(u, v - 17) then col = c.letras end
+                if g.letrasFrente(u, v - 17) then col = c.texto end
             end
         end
     else

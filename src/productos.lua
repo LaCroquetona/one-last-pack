@@ -7,6 +7,7 @@ local datosSobres = require "datos.sobres"
 local fuentes = require "src.fuentes"
 
 local lg = love.graphics
+local pixel = require "src.pixel"
 local rect, dz = muebles.rect, muebles.dz
 local ORO = muebles.ORO
 
@@ -17,11 +18,11 @@ local METAL = productos.METAL
 
 local function rombo(cx, cy, r, fuera, dentro)
     lg.setColor(fuera)
-    lg.polygon("fill", cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy)
+    pixel.rombo(cx, cy, r)
     if dentro and r >= 3 then
         lg.setColor(dentro)
         local q = math.floor(r / 2)
-        lg.polygon("fill", cx, cy - q, cx + q, cy, cx, cy + q, cx - q, cy)
+        pixel.rombo(cx, cy, q)
     end
 end
 productos.rombo = rombo
@@ -113,7 +114,7 @@ local function blisterUno(id, col, x, y, l, vacio)
     rect(p.blanco, bx, by, bw, bh, 0.08)
     -- pie: X2 y el nombre corto
     rect(p.negro, x, y + H - 6, W, 6)
-    fuentes.texto(vacio and "2 SOBRES" or "2 SOBRES+PROMO", x, y + H - 5, 1, col.letras, "center", W)
+    fuentes.texto(vacio and "2 SOBRES" or "2 SOBRES+PROMO", x, y + H - 5, 1, col.texto, "center", W)
 end
 
 -- colgados del agujero (hx, hy), en pila recta como los sobres
@@ -135,11 +136,52 @@ end
 -- con el rombo en relieve y la banda del set por delante.
 productos.TIN = { W = 30, H = 16, D = 12 }
 
-local function placa(col, x, y, D, desdeX, ancho)
-    -- placa en la tapa: 2 de margen detras, 3 delante y 4 a los lados
-    for r = 3, D - 3 do rect(col.base, x + dz(r) + desdeX, y - 1 - r, ancho, 1) end
-    rect(col.borde, x + dz(3) + desdeX, y - 4, ancho, 1)
-    rect(col.borde, x + dz(D - 3) + desdeX, y - 1 - (D - 3), ancho, 1)
+-- tapa del tin vista desde arriba: se pinta en coordenadas de la tapa
+-- (u a lo ancho, r hacia el fondo) y cada punto va a su pixel de pantalla.
+-- En grande: filo claro de metal y dentro la placa del set con sus rayas; en
+-- pequeño (balda) sin filo y la placa hasta el borde
+local function tapaTin(col, x, y, W, D)
+    local claro = { math.min(1, METAL[1] * 1.45), math.min(1, METAL[2] * 1.45), math.min(1, METAL[3] * 1.45) }
+    local uc, rc = (W - 1) / 2, (D - 1) / 2
+    local grande = W >= 24
+    local m = grande and 2 or 1
+    for r = 0, D - 1 do
+        for u = 0, W - 1 do
+            local c
+            local dentro = u >= 1 and u <= W - 2 and r >= 1 and r <= D - 2
+            if grande and dentro and (u == 1 or u == W - 2 or r == 1 or r == D - 2) then
+                c = claro
+            elseif u >= m and u <= W - 1 - m and r >= m and r <= D - 1 - m then
+                local filo = u == m or u == W - 1 - m or r == m or r == D - 1 - m
+                c = filo and col.borde or ((grande and (u + r) % 6 < 2) and col.rayas or col.base)
+            end
+            if c then rect(c, x + dz(r) + u, y - 1 - r, 1, 1) end
+        end
+    end
+    -- el rombo del set en el centro de la tapa, plano (sin torcer) y por capas.
+    -- Centro exacto de la cara de arriba (vale para ancho y fondo pares o
+    -- impares): cada pixel cuenta por su centro
+    local fx = x + uc + 0.5 + (dz(0) + dz(D - 1)) / 2
+    local fy = y - 1 - rc + 0.5
+    if not grande then
+        -- en pequeño (balda) el rombo se dibuja a mano: 3 filas, sin picos
+        local dibujo = { "KBBBK", "KBBTTTBBK", "KBBBK" }
+        local cols = { K = p.negro, B = col.borde, T = col.texto }
+        local ci, cj = math.floor(fx), math.floor(fy)
+        for f, fila in ipairs(dibujo) do
+            local i0 = ci - math.floor(#fila / 2)
+            for k = 1, #fila do rect(cols[fila:sub(k, k)], i0 + k - 1, cj + f - 2, 1, 1) end
+        end
+        return
+    end
+    local capas = { { 6.5, 3.5, p.negro }, { 5.2, 2.5, col.borde }, { 3, 1.2, col.texto } }
+    for _, k in ipairs(capas) do
+        for j = math.floor(fy - k[2]) - 1, math.ceil(fy + k[2]) do
+            for i = math.floor(fx - k[1]) - 1, math.ceil(fx + k[1]) do
+                if math.abs(i + 0.5 - fx) / k[1] + math.abs(j + 0.5 - fy) / k[2] <= 1 then rect(k[3], i, j, 1, 1) end
+            end
+        end
+    end
 end
 
 function productos.tin(col, x, y, e)
@@ -147,26 +189,33 @@ function productos.tin(col, x, y, e)
     x, y = math.floor(x), math.floor(y)
     local W, H, D = math.floor(30 * e), math.floor(16 * e), math.floor(12 * e)
     local tapa = math.max(3, math.floor(6 * e))
-    -- el cuerpo, 1 px mas estrecho que la tapa por cada lado y con el mismo fondo
-    muebles.bloque(x + 1, y + tapa, W - 2, H - tapa, D, muebles.tonos(METAL, 0.9, 1.2, 0.6))
-    muebles.bloque(x, y, W, tapa, D, muebles.tonos(METAL, 1.05, 1.3, 0.7))
-    rect(p.blanco, x + 3, y + 1, 1, tapa - 2, 0.7)
+    -- el cuerpo: la tapa sobresale 1 px por cada lado. El lateral del cuerpo
+    -- va a ras del de la tapa y su ultima columna de delante se pinta como
+    -- lateral, para que por la derecha se vea 1 px igual que por la izquierda
+    local cuerpo = muebles.tonos(METAL, 0.9, 1.2, 0.6)
+    muebles.bloque(x + 1, y + tapa, W - 1, H - tapa, D, cuerpo)
+    rect(cuerpo[3], x + W - 1, y + tapa, 1, H - tapa)
     rect(p.blanco, x + 5, y + tapa + 1, 2, H - tapa - 2, 0.35)
-    rect(p.negro, x, y + tapa, W, 1, 0.55)
+    -- franja del set por delante y por el lateral del cuerpo (antes de la
+    -- tapa: lo que queda debajo de ella no se ve)
     local by = y + tapa + math.floor((H - tapa) / 2) - math.floor(3 * e)
     local bh = math.max(3, math.floor(6 * e))
     rect(col.base, x + 1, by, W - 2, bh)
     rayas(col.rayas, x + 1, by, W - 2, bh, 0.6)
     rect(col.borde, x + 1, by, W - 2, 1)
     rect(col.borde, x + 1, by + bh - 1, W - 2, 1)
-    if e >= 0.8 then
-        placa(col, x, y, D, 4, W - 8)
-        local cx, cy = x + math.floor(W / 2) + dz(math.floor(D / 2)), y - math.floor(D / 2)
-        lg.setColor(col.borde)
-        lg.polygon("fill", cx, cy - 3, cx + 6, cy, cx, cy + 3, cx - 6, cy)
-        lg.setColor(col.letras)
-        lg.polygon("fill", cx, cy - 1, cx + 3, cy, cx, cy + 1, cx - 3, cy)
+    local function os(c) return { c[1] * 0.62, c[2] * 0.62, c[3] * 0.62 } end
+    for k = 0, math.floor(D / 2) do
+        local lx, ly = x + W - 1 + k, k == 0 and by or by - 2 * k + 1
+        rect(os(col.base), lx, ly, 1, bh)
+        rect(os(col.borde), lx, ly, 1, 1)
+        rect(os(col.borde), lx, ly + bh - 1, 1, 1)
     end
+    -- la tapa
+    muebles.bloque(x, y, W, tapa, D, muebles.tonos(METAL, 1.05, 1.3, 0.7))
+    rect(p.blanco, x + 3, y + 1, 1, tapa - 2, 0.7)
+    rect(p.negro, x, y + tapa, W, 1, 0.55)
+    tapaTin(col, x, y, W, D)
     lg.setColor(1, 1, 1)
 end
 
@@ -289,7 +338,7 @@ function productos.enHueco(pid, tipoId, x, y, n, giro)
             productos.tin(col, x + 2 + (i % 2) * 34 + math.floor(i / 2), y - 19 - math.floor(i / 2) * 16)
         end
     elseif pid == "etb" then
-        for i = 0, math.min(2, n) - 1 do productos.etb(col, x + 8 + i * 3, y - 37 - i * 34) end
+        for i = 0, math.min(2, n) - 1 do productos.etb(col, x + 8 + i, y - 37 - i * 35) end
     elseif pid == "caja" then
         local caja = require "src.caja"
         for i = 0, math.min(2, n) - 1 do caja.dibujar(tipoId, x + 32 + i, y - 19 - i * 26, 1, {}) end
